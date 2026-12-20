@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Secure checkout for BCN Fútbol Academy training packages.">
+    <title>Manage your session | BCN Fútbol Academy</title>
+    <link rel="icon" type="image/png" href="assets/images/bcn-logo.png?v=2">
+    <link rel="shortcut icon" type="image/png" href="assets/images/bcn-logo.png?v=2">
+    <link rel="apple-touch-icon" href="assets/images/bcn-logo.png?v=2">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    
+
+    <!-- SEO -->
+    
+    <meta name="robots" content="noindex, nofollow, max-image-preview:large">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="BCN Fútbol Academy">
+    <meta property="og:title" content="Book Soccer Training | BCN Fútbol Academy">
+    <meta property="og:description" content="Book Winter Training, Individual or Group sessions: pay securely online, then pick your session times from our live calendar.">
+    <meta property="og:url" content="https://bcnfutbolacademy.com/book-now.html">
+    <meta property="og:image" content="https://bcnfutbolacademy.com/assets/images/hero-background.webp">
+    <meta property="og:locale" content="en_US">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Book Soccer Training | BCN Fútbol Academy">
+    <meta name="twitter:description" content="Book Winter Training, Individual or Group sessions: pay securely online, then pick your session times from our live calendar.">
+    <meta name="twitter:image" content="https://bcnfutbolacademy.com/assets/images/hero-background.webp">
+    <meta name="theme-color" content="#000000">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=7">
+    
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            font-weight: bold;
+            overflow-x: hidden;
+            background-color: #f9fafb;
+        }
+        h1, h2, h3, h4, h5, h6 {
+            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
+            font-weight: 700;
+        }
+        .text-primary { color: #449b18; }
+        .bg-primary { background-color: #449b18; }
+        .logo-bcn { width: 50px; height: 50px; }
+        img { max-width: 100%; height: auto; }
+        nav { position: sticky; top: 0; z-index: 50; }
+
+        .pkg-card {
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .pkg-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 12px 24px rgba(0,0,0,0.35);
+        }
+
+        @media (max-width: 768px) {
+            .container { padding-left: 16px; padding-right: 16px; }
+            input, select, textarea { font-size: 16px; }
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+
+    <!-- Navigation -->
+    <nav class="bg-black shadow-md">
+        <div class="container mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center">
+                <a href="index.html">
+                    <img src="assets/images/bcn-logo.png?v=2" alt="BCN Futbol Academy Logo" class="logo-bcn">
+                </a>
+                <a href="index.html" class="ml-3 text-xl font-bold text-white hover:text-primary transition duration-200">BCN Fútbol Academy</a>
+            </div>
+            <div class="hidden md:flex items-center space-x-6">
+                <a href="index.html" class="text-white hover:text-primary">Home</a>
+                <a href="programs.html" class="text-white hover:text-primary">Programs</a>
+                <a href="contact.html" class="text-white hover:text-primary">Contact</a>
+                <a href="login.html" class="text-white hover:text-primary"><i class="fas fa-user-circle mr-1"></i>Log in</a>
+                <a href="book-now.html" class="bg-primary hover:bg-green-800 text-white font-bold px-5 py-2 rounded-full transition duration-300">Book Now</a>
+            </div>
+            <div class="md:hidden">
+                <button class="text-white mobile-menu-button" aria-label="Toggle mobile menu" aria-expanded="false">
+                    <i class="fas fa-bars text-xl"></i>
+                </button>
+            </div>
+        </div>
+        <div class="mobile-menu hidden md:hidden">
+            <a href="index.html" class="block py-2 px-4 text-sm text-white hover:bg-primary">Home</a>
+            <a href="programs.html" class="block py-2 px-4 text-sm text-white hover:bg-primary">Programs</a>
+            <a href="contact.html" class="block py-2 px-4 text-sm text-white hover:bg-primary">Contact</a>
+            <a href="login.html" class="block py-2 px-4 text-sm text-white hover:bg-primary"><i class="fas fa-user-circle mr-1"></i>Log in</a>
+            <a href="book-now.html" class="block py-2 px-4 text-sm font-bold text-white bg-primary hover:bg-green-800">Book Now</a>
+        </div>
+    </nav>
+
+    <section class="py-10 md:py-14">
+        <div class="container mx-auto px-4 max-w-2xl">
+            <h1 class="text-3xl md:text-4xl font-bold text-gray-900 mb-1">Your session</h1>
+            <p class="text-gray-500 font-normal mb-8">Cancel or move your booking.</p>
+            <div id="mg-root"><div class="bg-white rounded-2xl shadow-sm p-8 text-center text-gray-400 font-normal"><i class="fas fa-spinner fa-spin mr-2"></i>Loading…</div></div>
+        </div>
+    </section>
+
+    <footer class="bg-black text-white py-10">
+        <div class="container mx-auto px-4">
+            <div class="flex flex-col md:flex-row justify-between">
+                <div class="mb-6 md:mb-0">
+                    <h2 class="text-xl font-bold mb-4">BCN Fútbol Academy</h2>
+                    <p class="text-gray-400 max-w-xs font-normal">Specialized soccer training focused on developing complete players through our Balance, Creativity, and Navigation methodology.</p>
+                </div>
+                <div class="mb-6 md:mb-0">
+                    <h3 class="font-bold mb-4">Quick Links</h3>
+                    <ul class="space-y-2 font-normal">
+                        <li><a href="index.html" class="text-gray-400 hover:text-primary">Home</a></li>
+                        <li><a href="programs.html" class="text-gray-400 hover:text-primary">Programs</a></li>
+                        <li><a href="contact.html" class="text-gray-400 hover:text-primary">Contact</a></li>
+                        <li><a href="book-now.html" class="text-gray-400 hover:text-primary">Book Now</a></li>
+                    </ul>
+                </div>
+                <div>
+                    <h3 class="font-bold mb-4">Connect With Us</h3>
+                    <div class="flex space-x-4 mb-4">
+                        <a href="https://www.instagram.com/bcnfutbolacademy/" class="text-gray-400 hover:text-primary" target="_blank" rel="noopener noreferrer" aria-label="Follow us on Instagram">
+                            <i class="fab fa-instagram text-xl"></i>
+                        </a>
+                        <a href="https://www.facebook.com/share/1AAVSxdPpg/?mibextid=wwXIfr" class="text-gray-400 hover:text-primary" target="_blank" rel="noopener noreferrer" aria-label="Follow us on Facebook">
+                            <i class="fab fa-facebook-f text-xl"></i>
+                        </a>
+                        <a href="https://www.linkedin.com/company/bcn-fútbol-academy" class="text-gray-400 hover:text-primary" target="_blank" rel="noopener noreferrer" aria-label="Connect with us on LinkedIn">
+                            <i class="fab fa-linkedin-in text-xl"></i>
+                        </a>
+                        <a href="mailto:admin@bcnfutbolacademy.com" class="text-gray-400 hover:text-primary" aria-label="Email us">
+                            <i class="fas fa-envelope text-xl"></i>
+                        </a>
+                    </div>
+                    <div class="text-sm text-gray-400 font-normal">
+                        <p class="mb-1">Instagram: @bcnfutbolacademy</p>
+                        <p class="mb-1">Facebook: BCN Fútbol Academy</p>
+                        <p class="mb-1">LinkedIn: BCN Fútbol Academy</p>
+                        <p class="mb-1">Email: admin@bcnfutbolacademy.com</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="border-t border-gray-800 mt-8 pt-6 text-center text-gray-400 font-normal">
+            <p>&copy; 2026 BCN Fútbol Academy. All rights reserved.</p>
+        </div>
+    </footer>
+
+    <script>
+    (async function () {
+        const FN = 'https://zixwfpkisslcejlehmpm.supabase.co/functions/v1/calendar';
+        const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InppeHdmcGtpc3NsY2VqbGVobXBtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYxMjg1MDUsImV4cCI6MjA5MTcwNDUwNX0.md_A1PKKY6Vmai7gzcPa_QxwbZJolg9iwpeBUAOcuxk';
+        const TZ = 'America/Chicago';
+        const root = document.getElementById('mg-root');
+        const token = new URLSearchParams(location.search).get('t') || '';
+        const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const day = (d) => new Date(d).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'long', month: 'long', day: 'numeric' });
+        const shortDay = (d) => new Date(d).toLocaleDateString('en-US', { timeZone: TZ, weekday: 'short', month: 'short', day: 'numeric' });
+        const time = (d) => new Date(d).toLocaleTimeString('en-US', { timeZone: TZ, hour: 'numeric', minute: '2-digit' });
+        const call = async (body) => {
+            const r = await fetch(FN, { method: 'POST', headers: { apikey: ANON, Authorization: 'Bearer ' + ANON, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || j.error) throw new Error(j.error || 'Something went wrong.');
+            return j;
+        };
+        const card = (inner) => `<div class="bg-white rounded-2xl shadow-sm p-6 md:p-8">${inner}</div>`;
+        const notice = (icon, title, text, extra = '') => card(`<div class="text-center"><i class="fas ${icon} text-3xl text-primary mb-3"></i>
+            <h2 class="text-xl font-bold text-gray-900 mb-2">${title}</h2><p class="text-gray-500 font-normal text-sm">${text}</p>${extra}</div>`);
+
+        if (!token) { root.innerHTML = notice('fa-link-slash', 'Link not valid', 'Please use the link from your confirmation email.'); return; }
+
+        let data;
+        async function load() {
+            try { data = await call({ action: 'manage', token }); }
+            catch (e) { root.innerHTML = notice('fa-circle-exclamation', 'Booking not found', esc(e.message) + ' If you need help, <a class="text-primary underline" href="contact.html">contact us</a>.'); return; }
+            render();
+        }
+
+        function summary(b) {
+            const status = b.status === 'cancelled' ? '<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-xs font-bold">Cancelled</span>'
+                : b.session_status === 'cancelled' ? '<span class="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-xs font-bold">Session cancelled</span>'
+                : b.status === 'attended' ? '<span class="px-2 py-0.5 rounded-full bg-green-100 text-green-800 text-xs font-bold">Attended</span>'
+                : '<span class="px-2 py-0.5 rounded-full bg-green-100 text-green-800 text-xs font-bold">Confirmed</span>';
+            return `<div class="flex items-start justify-between gap-4">
+                    <div><p class="text-xs uppercase tracking-wider text-gray-400 font-normal">${esc(b.title)}</p>
+                    <h2 class="text-2xl font-bold text-gray-900 mt-1">${day(b.starts_at)}</h2>
+                    <p class="text-gray-600 font-normal mt-1">${time(b.starts_at)} – ${time(b.ends_at)} <span class="text-gray-400">(Central)</span></p></div>${status}</div>
+                <div class="mt-5 grid grid-cols-2 gap-3 text-sm">
+                    ${b.location ? `<div><p class="text-gray-400 font-normal">Location</p><p class="font-bold text-gray-900">${esc(b.location)}</p></div>` : ''}
+                    ${b.player_name ? `<div><p class="text-gray-400 font-normal">Player</p><p class="font-bold text-gray-900">${esc(b.player_name)}</p></div>` : ''}
+                    ${b.sessions_remaining !== null && b.sessions_remaining !== undefined ? `<div><p class="text-gray-400 font-normal">Sessions left in package</p><p class="font-bold text-gray-900">${b.sessions_remaining}</p></div>` : ''}
+                </div>`;
+        }
+
+        function render(msg = '') {
+            const b = data.booking;
+            const past = new Date(b.ends_at) < new Date();
+            let actions;
+            if (b.can_change) {
+                actions = `<div class="mt-6 flex flex-col sm:flex-row gap-3">
+                    <button id="mg-move" class="px-6 py-2.5 bg-primary hover:bg-green-800 text-white font-bold rounded-full transition duration-300"><i class="fas fa-calendar-days mr-2"></i>Reschedule</button>
+                    <button id="mg-cancel" class="px-6 py-2.5 border-2 border-gray-300 text-gray-700 hover:border-red-400 hover:text-red-600 font-bold rounded-full transition duration-300">Cancel session</button></div>
+                    <p class="text-xs text-gray-400 font-normal mt-3">Changes are possible up to ${b.cancel_hours} hours before the session. Cancelled sessions go back to your package.</p>`;
+            } else if (b.status === 'booked' && b.session_status === 'scheduled' && !past) {
+                actions = `<p class="mt-6 text-sm text-gray-500 font-normal bg-gray-50 rounded-xl p-4">It's less than ${b.cancel_hours} hours before this session, so it can't be changed online. Please <a href="contact.html" class="text-primary underline">contact the academy</a>.</p>`;
+            } else actions = '';
+            root.innerHTML = (msg ? `<div class="mb-4 bg-green-50 text-green-800 rounded-xl px-4 py-3 text-sm font-normal"><i class="fas fa-circle-check mr-2"></i>${msg}</div>` : '')
+                + card(summary(b) + actions + `<div id="mg-slots"></div>`)
+                + `<p class="text-center text-sm text-gray-500 font-normal mt-6">See all your sessions, feedback and packages in <a href="login.html" class="text-primary font-bold hover:underline">your account</a>.</p>`;
+
+            document.getElementById('mg-cancel')?.addEventListener('click', async (e) => {
+                if (!confirm('Cancel this session? It will be returned to your package.')) return;
+                e.target.disabled = true; e.target.textContent = 'Cancelling…';
+                try { await call({ action: 'cancel', token }); await load(); render('Your session was cancelled and returned to your package. A confirmation email is on its way.'); }
+                catch (err) { alert(err.message); e.target.disabled = false; e.target.textContent = 'Cancel session'; }
+            });
+            document.getElementById('mg-move')?.addEventListener('click', showSlots);
+        }
+
+        function showSlots() {
+            const box = document.getElementById('mg-slots');
+            const slots = data.slots || [];
+            if (!slots.length) { box.innerHTML = '<p class="mt-6 text-sm text-gray-500 font-normal">No other times are available right now. <a href="contact.html" class="text-primary underline">Contact us</a> and we\'ll help.</p>'; return; }
+            const groups = {};
+            slots.forEach(s => { const k = shortDay(s.start); (groups[k] ||= []).push(s); });
+            box.innerHTML = `<div class="mt-6 border-t border-gray-100 pt-5"><h3 class="font-bold text-gray-900 mb-3">Pick a new time</h3>
+                <div class="space-y-4 max-h-96 overflow-y-auto pr-1">${Object.entries(groups).map(([d, list]) => `
+                    <div><p class="text-xs uppercase tracking-wider text-gray-400 font-normal mb-2">${d}</p>
+                    <div class="flex flex-wrap gap-2">${list.map(s => `<button data-slot="${esc(s.id)}" class="px-4 py-2 rounded-full border border-gray-300 hover:border-primary hover:text-primary text-sm font-bold">${time(s.start)}${s.location && s.location !== data.booking.location ? ` · ${esc(s.location)}` : ''}</button>`).join('')}</div></div>`).join('')}
+                </div></div>`;
+            box.querySelectorAll('[data-slot]').forEach(btn => btn.addEventListener('click', async () => {
+                const s = slots.find(x => x.id === btn.dataset.slot);
+                if (!confirm(`Move your session to ${shortDay(s.start)} at ${time(s.start)}?`)) return;
+                btn.disabled = true; btn.textContent = 'Moving…';
+                try {
+                    const r = await call({ action: 'reschedule', token, slot_id: s.id });
+                    // The new booking has a new manage link — go there
+                    location.replace('manage.html?t=' + encodeURIComponent(r.booking.manage_token) + '&moved=1');
+                } catch (err) { alert(err.message); load(); }
+            }));
+            box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        await load();
+        if (new URLSearchParams(location.search).get('moved')) render('Your session was moved. A new confirmation with a calendar invite is on its way.');
+    })();
+    </script>
+    <script src="script.js"></script>
+</body>
+</html>

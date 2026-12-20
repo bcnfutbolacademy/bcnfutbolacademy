@@ -51,17 +51,41 @@
         location.replace('login.html');
     }
 
-    // ── Edge function: Cal.com bookings ─────────────────────────────────────
-    async function cal(action, params = {}) {
+    // ── Edge function: BCN calendar (owner actions send the login token) ────
+    async function calFn(body) {
         const { data: { session } } = await sb.auth.getSession();
-        const qs = new URLSearchParams({ action, ...params });
-        const res = await fetch(`${EDGE_BASE}/portal-cal?${qs}`, {
-            headers: { apikey: SUPABASE_ANON, Authorization: 'Bearer ' + session.access_token },
+        const res = await fetch(`${EDGE_BASE}/calendar`, {
+            method: 'POST',
+            headers: { apikey: SUPABASE_ANON, Authorization: 'Bearer ' + (session?.access_token || SUPABASE_ANON), 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
         });
-        const body = await res.json().catch(() => ({}));
-        if (!res.ok || body.error) throw new Error(body.error || ('HTTP ' + res.status));
-        return body.bookings || [];
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || out.error) throw new Error(out.error || ('HTTP ' + res.status));
+        return out;
     }
+
+    // Sessions + attendees from the calendar tables, flattened to one item per player.
+    // Item shape: { uid, sessionId, title, start, end, status, attendance, program, location,
+    //              capacity, attendees:[{name,email}], token, bookingId, source }
+    const programOfPrefixes = (prefixes) => programOfKey(((prefixes || [])[0] || 'other') + '-0');
+    function flattenSessions(rows, { includeEmpty = false } = {}) {
+        const out = [];
+        (rows || []).forEach(cs => {
+            const base = {
+                sessionId: cs.id, title: cs.title, start: cs.starts_at, end: cs.ends_at, location: cs.location,
+                capacity: cs.capacity, program: programOfPrefixes(cs.prefixes), prefixes: cs.prefixes,
+                sessionStatus: cs.status, ruleId: cs.rule_id, eventTypeId: cs.id,
+            };
+            const live = (cs.session_bookings || []).filter(b => b.status !== 'cancelled');
+            live.forEach(b => out.push({
+                ...base, uid: b.id, status: cs.status === 'cancelled' ? 'cancelled' : 'accepted', attendance: b.status,
+                attendees: [{ name: b.player_name, email: b.email }], token: b.manage_token, bookingId: b.booking_id, source: b.source,
+            }));
+            if (!live.length && includeEmpty && cs.status === 'scheduled') out.push({ ...base, uid: 'empty:' + cs.id, status: 'accepted', attendees: [] });
+        });
+        return out.sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    }
+    const SESSION_SELECT = 'id,title,location,starts_at,ends_at,capacity,status,prefixes,rule_id,session_bookings(id,email,player_name,status,booking_id,manage_token,source)';
 
     // ── Formatting ──────────────────────────────────────────────────────────
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -153,7 +177,7 @@
     }
 
     window.BCN = {
-        sb, cal, TZ, esc, fmt, parseMoney, dayKey, tzHours, toast, drawer, closeDrawer, loader, stars,
+        sb, calFn, flattenSessions, SESSION_SELECT, programOfPrefixes, TZ, esc, fmt, parseMoney, dayKey, tzHours, toast, drawer, closeDrawer, loader, stars,
         statusPill, downloadCSV, router, requireAuth, getProfile, signOut, programOfKey, PROGRAM_LABEL,
     };
 })();

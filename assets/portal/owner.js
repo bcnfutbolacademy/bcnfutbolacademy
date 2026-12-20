@@ -1,7 +1,7 @@
 // BCN Fútbol Academy — Owner portal
 (async function () {
-    const { sb, cal, esc, fmt, parseMoney, dayKey, tzHours, toast, drawer, closeDrawer, loader, stars, statusPill,
-            downloadCSV, router, programOfKey } = BCN;
+    const { sb, calFn, flattenSessions, SESSION_SELECT, esc, fmt, parseMoney, dayKey, tzHours, toast, drawer, closeDrawer,
+            loader, stars, statusPill, downloadCSV, router, programOfKey } = BCN;
     const view = document.getElementById('view');
 
     const me = await BCN.requireAuth('owner');
@@ -14,7 +14,7 @@
     const PROGRAM_COLOR = { individual: '#449b18', group: '#111827', winter: '#2563eb', summer: '#f59e0b', preseason: '#7c3aed', other: '#6b7280' };
 
     // ── Data cache ──────────────────────────────────────────────────────────
-    const D = { bookings: null, types: [], crm: [], notes: [], plans: [], codes: [], redemptions: [], calCache: {} };
+    const D = { bookings: null, types: [], crm: [], notes: [], plans: [], codes: [], redemptions: [], calCache: {}, rules: [], blocks: [], settings: null };
 
     async function loadCore(force) {
         if (D.bookings && !force) return;
@@ -32,22 +32,40 @@
         D.bookings = b.data; D.types = t.data; D.crm = c.data; D.notes = n.data; D.plans = p.data; D.codes = dc.data; D.redemptions = dr.data;
     }
 
+    // Sessions in a time range from BCN's own calendar (one item per player; empty owner-made sessions included)
     async function calRange(fromISO, toISO, force) {
         const k = fromISO + '|' + toISO;
-        if (!D.calCache[k] || force) D.calCache[k] = await cal('schedule', { from: fromISO, to: toISO });
+        if (!D.calCache[k] || force) {
+            const { data, error } = await sb.from('cal_sessions').select(SESSION_SELECT)
+                .gte('starts_at', fromISO).lt('starts_at', toISO).neq('status', 'cancelled').order('starts_at');
+            if (error) throw new Error(error.message);
+            D.calCache[k] = flattenSessions(data, { includeEmpty: true });
+        }
         return D.calCache[k];
+    }
+    const clearCalCache = () => { D.calCache = {}; };
+    async function loadCal(force) {
+        if (D.settings && !force) return;
+        const [r, b, st] = await Promise.all([
+            sb.from('calendar_rules').select('*').order('weekday').order('start_time'),
+            sb.from('calendar_blocks').select('*').gte('ends_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('starts_at'),
+            sb.from('calendar_settings').select('*').eq('id', 1).maybeSingle(),
+        ]);
+        const err = [r, b, st].find(x => x.error);
+        if (err) throw new Error(err.error.message + ' — did you run the calendar SQL migration?');
+        D.rules = r.data; D.blocks = b.data; D.settings = st.data || {};
     }
 
     const typeOf = (key) => D.types.find(t => t.key === key);
     const pkgName = (key) => typeOf(key)?.name || key || '—';
     const progOf = (key) => typeOf(key)?.program || programOfKey(key);
-    const amount = (b) => parseMoney(b.price_paid);
+    const amount = (b) => parseMoney(b.price_paid) - (b.refunded_cents || 0) / 100;   // net of refunds
     const todayKey = () => dayKey(new Date());
     const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
     const keyToNoon = (k) => new Date(k + 'T12:00:00');
     const localKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const isCancelled = (s) => /cancel|reject/i.test(s.status || '');
-    const noteKey = (s, email) => (s.attendees || []).length > 1 ? `${s.uid}::${String(email).toLowerCase()}` : s.uid;
+    const noteKey = (s, email) => (s.attendees || []).length > 1 ? `${s.uid}::${String(email).toLowerCase()}` : s.uid;   // one player per item → item uid
     const noteOf = (k) => D.notes.find(n => n.cal_booking_uid === k);
 
     function header(title, sub, right = '') {
@@ -133,10 +151,10 @@
             </div>`;
         view.querySelectorAll('[data-contact]').forEach(el => el.addEventListener('click', () => openContact(el.dataset.contact)));
 
-        // Cal.com: past 14 days → next 8 days
+        // Calendar: past 14 days → next 8 days
         try {
             const from = addDays(now, -14).toISOString(), to = addDays(now, 8).toISOString();
-            const all = (await calRange(from, to)).filter(s => !isCancelled(s));
+            const all = (await calRange(from, to)).filter(s => !isCancelled(s) && s.attendees.length);
             const up = all.filter(s => new Date(s.end) >= now && new Date(s.start) <= addDays(now, 7));
             // this week (Mon–Sun)
             const wk = weekDays(new Date());
@@ -165,7 +183,7 @@
             const byUid = Object.fromEntries(all.map(s => [s.uid, s]));
             view.querySelectorAll('[data-sess]').forEach(el => el.addEventListener('click', () => openSession([byUid[el.dataset.sess]])));
         } catch (e) {
-            ['d-upcoming', 'd-feedback'].forEach(id => document.getElementById(id).innerHTML = `<div class="empty">Couldn't reach Cal.com: ${esc(e.message)}</div>`);
+            ['d-upcoming', 'd-feedback'].forEach(id => document.getElementById(id).innerHTML = `<div class="empty">Couldn't load the calendar: ${esc(e.message)}</div>`);
             document.getElementById('k-week').textContent = '—';
         }
     }
@@ -221,7 +239,7 @@
         view.innerHTML = header('Finance', 'Revenue and KPIs from Stripe purchases recorded in Supabase.',
                 `<div class="seg" id="fin-seg">${seg}</div><button class="btn btn-ghost btn-sm" id="fin-csv"><i class="fas fa-download"></i>CSV</button>`) + `
             <div class="grid g-4" style="margin-bottom:1rem">
-                <div class="kpi dark"><div class="lbl">Revenue</div><div class="val">${fmt.money(rev)}</div><div class="sub">${dRev === null ? '&nbsp;' : `<span style="color:${dRev >= 0 ? '#86efac' : '#fca5a5'}">${dRev >= 0 ? '▲' : '▼'} ${Math.abs(dRev)}%</span> vs previous period`}</div></div>
+                <div class="kpi dark"><div class="lbl">Revenue (net)</div><div class="val">${fmt.money(rev)}</div><div class="sub">${dRev === null ? '&nbsp;' : `<span style="color:${dRev >= 0 ? '#86efac' : '#fca5a5'}">${dRev >= 0 ? '▲' : '▼'} ${Math.abs(dRev)}%</span> vs previous period`}</div></div>
                 <div class="kpi"><div class="lbl">Packages sold</div><div class="val">${rows.length}</div><div class="sub">${sessionsSold} sessions sold</div></div>
                 <div class="kpi"><div class="lbl">Avg. order value</div><div class="val">${fmt.money(rows.length ? rev / rows.length : 0)}</div><div class="sub">${fmt.money(sessionsSold ? rev / sessionsSold : 0)} per session</div></div>
                 <div class="kpi"><div class="lbl">Customers</div><div class="val">${buyers.size}</div><div class="sub">${newBuyers} new · ${buyers.size ? Math.round((repeat / buyers.size) * 100) : 0}% repeat</div></div>
@@ -243,7 +261,7 @@
                     <tbody>${Object.entries(byPkg).sort((a, b) => b[1].v - a[1].v).map(([k, x]) => `<tr><td>${progDot(progOf(k))} <b>${esc(pkgName(k))}</b> <span class="small muted">${esc(k)}</span></td><td class="num">${x.n}</td><td class="num">${fmt.money(x.v)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">—</td></tr>'}</tbody></table></div></div>
                 <div class="card"><h2>Transactions <span class="pill">${rows.length}</span></h2><div class="tbl-wrap" style="max-height:420px;overflow-y:auto"><table class="tbl">
                     <thead><tr><th>Date</th><th>Customer</th><th>Package</th><th class="num">Amount</th></tr></thead>
-                    <tbody>${rows.map(b => `<tr class="click" data-contact="${esc((b.email || '').toLowerCase())}"><td class="small">${fmt.date(b.created_at)}</td><td><b>${esc(b.player_name || '—')}</b><div class="small muted">${esc(b.email || '')}</div></td><td class="small">${esc(pkgName(b.package_key))}${b.discount_code ? ` <span class="pill yellow">${esc(b.discount_code)}</span>` : ''}</td><td class="num"><b>${esc(b.price_paid || '')}</b></td></tr>`).join('') || '<tr><td colspan="4" class="empty">No transactions.</td></tr>'}</tbody></table></div></div>
+                    <tbody>${rows.map(b => `<tr class="click" data-contact="${esc((b.email || '').toLowerCase())}"><td class="small">${fmt.date(b.created_at)}</td><td><b>${esc(b.player_name || '—')}</b><div class="small muted">${esc(b.email || '')}</div></td><td class="small">${esc(pkgName(b.package_key))}${b.discount_code ? ` <span class="pill yellow">${esc(b.discount_code)}</span>` : ''}${b.refunded_cents ? ` <span class="pill red">Refunded ${fmt.money2(b.refunded_cents / 100)}</span>` : ''}</td><td class="num"><b>${esc(b.price_paid || '')}</b></td></tr>`).join('') || '<tr><td colspan="4" class="empty">No transactions.</td></tr>'}</tbody></table></div></div>
             </div>`;
 
         view.querySelectorAll('#fin-seg button').forEach(b => b.addEventListener('click', () => { finRange = b.dataset.r; finance(); }));
@@ -381,7 +399,7 @@
         const first = days[0], last = days[days.length - 1];
         const rangeLabel = `${fmt.date(first + 'T12:00:00').replace(/, \d{4}$/, '')} – ${fmt.date(last + 'T12:00:00')}`;
 
-        view.innerHTML = header('Schedule', 'Live from Cal.com · times in Central Time',
+        view.innerHTML = header('Schedule', 'Your booking calendar · times in Central Time · shaded = open for booking',
                 `<div class="seg" id="sch-mode"><button data-m="list" class="${sch.mode === 'list' ? 'on' : ''}"><i class="fas fa-list"></i> List</button><button data-m="grid" class="${sch.mode === 'grid' ? 'on' : ''}"><i class="fas fa-table-cells"></i> Grid</button></div>`) + `
             <div class="card" style="margin-bottom:1rem;padding:.8rem 1rem">
                 <div class="row" style="justify-content:space-between">
@@ -396,6 +414,8 @@
                         <select class="inp" id="sch-prog" style="width:auto;padding:.35rem .6rem;font-size:.85rem">
                             <option value="all">All programs</option>${PROGRAMS.map(p => `<option value="${p}" ${sch.program === p ? 'selected' : ''}>${PROGRAM_NAME[p]}</option>`).join('')}
                         </select>
+                        <button class="btn btn-ghost btn-sm" id="sch-block"><i class="fas fa-ban"></i>Block time</button>
+                        <button class="btn btn-ghost btn-sm" id="sch-new"><i class="fas fa-plus"></i>Session</button>
                         <button class="btn btn-ghost btn-sm" id="sch-refresh" title="Refresh"><i class="fas fa-rotate"></i></button>
                     </div>
                 </div>
@@ -407,15 +427,18 @@
         document.getElementById('sch-next').onclick = () => { sch.anchor = addDays(sch.anchor, step); schedule(); };
         document.getElementById('sch-today').onclick = () => { sch.anchor = new Date(); schedule(); };
         document.getElementById('sch-refresh').onclick = () => schedule(true);
+        document.getElementById('sch-block').onclick = () => editBlock(null);
+        document.getElementById('sch-new').onclick = () => editAdhocSession();
         document.getElementById('sch-prog').onchange = (e) => { sch.program = e.target.value; schedule(); };
         view.querySelectorAll('#sch-mode button').forEach(b => b.onclick = () => { sch.mode = b.dataset.m; schedule(); });
         view.querySelectorAll('#sch-span button').forEach(b => b.onclick = () => { sch.span = b.dataset.s; schedule(); });
 
         let events;
         try {
-            await loadCore();
+            await Promise.all([loadCore(), loadCal()]);
             const from = new Date(first + 'T00:00:00Z'); from.setUTCDate(from.getUTCDate() - 1);
             const to = new Date(last + 'T00:00:00Z'); to.setUTCDate(to.getUTCDate() + 2);
+            if (force) clearCalCache();
             events = (await calRange(from.toISOString(), to.toISOString(), force))
                 .filter(s => days.includes(dayKey(s.start)) && !isCancelled(s))
                 .filter(s => sch.program === 'all' || s.program === sch.program);
@@ -428,14 +451,20 @@
         const blocks = {};
         events.forEach(s => {
             const k = `${s.start}|${s.end}|${s.eventTypeId || s.title}`;
-            (blocks[k] ||= { start: s.start, end: s.end, program: s.program, title: s.title, items: [] }).items.push(s);
+            (blocks[k] ||= { start: s.start, end: s.end, program: s.program, title: s.title, capacity: s.capacity, items: [] }).items.push(s);
         });
         const blockList = Object.values(blocks).sort((a, b) => a.start.localeCompare(b.start));
         const body = document.getElementById('sch-body');
 
         const blockPeople = (b) => b.items.flatMap(s => s.attendees || []);
-        const planFor = (b) => D.plans.find(p => b.items.some(s => s.uid === p.cal_booking_uid));
+        const planFor = (b) => D.plans.find(p => b.items.some(s => s.sessionId === p.cal_booking_uid || s.uid === p.cal_booking_uid));
         const fbDone = (b) => b.items.every(s => (s.attendees || []).every(a => noteOf(noteKey(s, a.email))?.coach_feedback));
+        // Open availability (weekly rules) and blocked time, for shading the grid
+        const ruleWindows = (k) => D.rules.filter(r => r.active && keyToNoon(k).getDay() === r.weekday
+            && (!r.valid_from || k >= r.valid_from) && (!r.valid_until || k <= r.valid_until)
+            && (sch.program === 'all' || programOfKey(r.prefixes[0] + '-0') === sch.program));
+        const blocksOn = (k) => D.blocks.filter(b => dayKey(b.starts_at) <= k && dayKey(b.ends_at) >= k);
+        const hhmm = (t) => { const [h, m] = t.split(':').map(Number); return h + m / 60; };
 
         if (sch.mode === 'list') {
             body.innerHTML = days.map(k => {
@@ -449,11 +478,12 @@
                         return `<div class="list-item" style="cursor:pointer" data-block="${blockList.indexOf(b)}">
                             <div style="width:84px;flex-shrink:0"><b>${fmt.time(b.start)}</b><div class="small muted">${fmt.time(b.end)}</div></div>
                             <span class="dot" style="background:${PROGRAM_COLOR[b.program]}"></span>
-                            <div style="flex:1;min-width:0"><b>${esc(people.map(a => a.name || a.email).join(', ') || b.title)}</b>
-                                <div class="small muted">${esc(PROGRAM_NAME[b.program] || b.title)}${people.length > 1 ? ` · ${people.length} players` : ''}${b.items[0].location ? ' · ' + esc(b.items[0].location) : ''}</div></div>
+                            <div style="flex:1;min-width:0"><b>${esc(people.map(a => a.name || a.email).join(', ') || 'Open — no players yet')}</b>
+                                <div class="small muted">${esc(b.title || PROGRAM_NAME[b.program])}${b.capacity > 1 ? ` · ${people.length}/${b.capacity} players` : ''}${b.items[0].location ? ' · ' + esc(b.items[0].location) : ''}</div></div>
                             <div class="row">${planFor(b) ? '<span class="pill"><i class="fas fa-clipboard-list"></i>Plan</span>' : ''}${past ? (fbDone(b) ? '<span class="pill green"><i class="fas fa-check"></i>Feedback</span>' : '<span class="pill yellow">Feedback due</span>') : ''}${statusPill(b.items[0].status)}</div>
                         </div>`;
                     }).join('') : '<p class="small muted" style="margin:.2rem 0 0">No sessions</p>'}
+                    ${blocksOn(k).map(x => `<div class="list-item" style="cursor:pointer;opacity:.75" data-blockid="${x.id}"><div style="width:84px;flex-shrink:0"><b>${fmt.time(x.starts_at)}</b><div class="small muted">${fmt.time(x.ends_at)}</div></div><i class="fas fa-ban muted"></i><div style="flex:1"><b>Blocked</b><div class="small muted">${esc(x.reason || '')}</div></div></div>`).join('')}
                 </div>`;
             }).join('') || '<div class="card empty">No sessions in this range.</div>';
         } else {
@@ -469,19 +499,25 @@
                 <div class="wk-times" style="height:${height}px">${times.map((h, i) => i ? `<div style="top:${i * PX}px">${hourLabel(h)}</div>` : '').join('')}</div>
                 ${days.map(k => `<div class="wk-col" style="height:${height}px">
                     ${times.map((_, i) => `<div class="wk-line" style="top:${i * PX}px"></div>`).join('')}
+                    ${ruleWindows(k).map(r => `<div class="wk-open" style="top:${(hhmm(r.start_time) - minH) * PX}px;height:${(hhmm(r.end_time) - hhmm(r.start_time)) * PX}px" title="Open: ${esc(r.name)} ${r.start_time.slice(0, 5)}–${r.end_time.slice(0, 5)}"></div>`).join('')}
+                    ${blocksOn(k).map(x => { const a = dayKey(x.starts_at) < k ? minH : tzHours(x.starts_at); const z = dayKey(x.ends_at) > k ? maxH : tzHours(x.ends_at);
+                        return `<div class="wk-block" data-blockid="${x.id}" style="top:${(Math.max(a, minH) - minH) * PX}px;height:${Math.max(18, (Math.min(z, maxH) - Math.max(a, minH)) * PX)}px" title="Blocked: ${esc(x.reason || '')}"><i class="fas fa-ban"></i> ${esc(x.reason || 'Blocked')}</div>`; }).join('')}
                     ${blockList.filter(b => dayKey(b.start) === k).map(b => {
                         const top = (tzHours(b.start) - minH) * PX;
                         const h = Math.max(22, (new Date(b.end) - new Date(b.start)) / 36e5 * PX - 2);
                         const people = blockPeople(b);
                         return `<div class="wk-ev prog-${b.program}" style="top:${top}px;height:${h}px" data-block="${blockList.indexOf(b)}" title="${esc(people.map(a => a.name).join(', '))}">
-                            <b>${people.length > 1 ? people.length + ' players' : esc(people[0]?.name || b.title)}</b>${fmt.time(b.start)}${h > 44 ? `<br>${esc(PROGRAM_NAME[b.program] || '')}` : ''}</div>`;
+                            <b>${b.capacity > 1 ? `${people.length}/${b.capacity} players` : esc(people[0]?.name || 'Open')}</b>${fmt.time(b.start)}${h > 44 ? `<br>${esc(b.title || PROGRAM_NAME[b.program] || '')}` : ''}</div>`;
                     }).join('')}
                     ${k === todayKey() ? `<div style="position:absolute;left:0;right:0;top:${(tzHours(new Date()) - minH) * PX}px;border-top:2px solid #ef4444;z-index:2"></div>` : ''}
                 </div>`).join('')}
             </div></div>
-            <div class="row small muted" style="margin-top:.75rem">${PROGRAMS.filter(p => p !== 'other').map(p => `<span class="row" style="gap:.35rem">${progDot(p)}${PROGRAM_NAME[p]}</span>`).join('')}</div>`;
+            <div class="row small muted" style="margin-top:.75rem">${PROGRAMS.filter(p => p !== 'other').map(p => `<span class="row" style="gap:.35rem">${progDot(p)}${PROGRAM_NAME[p]}</span>`).join('')}
+                <span class="row" style="gap:.35rem"><span class="dot" style="background:#e8f5df;border:1px dashed #449b18"></span>Open availability</span>
+                <span class="row" style="gap:.35rem"><span class="dot" style="background:#e5e7eb"></span>Blocked</span></div>`;
         }
         body.querySelectorAll('[data-block]').forEach(el => el.addEventListener('click', () => openSession(blockList[+el.dataset.block].items)));
+        body.querySelectorAll('[data-blockid]').forEach(el => el.addEventListener('click', () => editBlock(D.blocks.find(x => x.id === el.dataset.blockid))));
     }
 
     // Session drawer: attendees, plan, feedback per player
@@ -490,10 +526,10 @@
         if (!items.length) return;
         const s0 = items[0];
         const people = items.flatMap(s => (s.attendees || []).map(a => ({ s, a, k: noteKey(s, a.email) })));
-        const plan = D.plans.find(p => items.some(s => s.uid === p.cal_booking_uid));
+        const plan = D.plans.find(p => items.some(s => s.sessionId === p.cal_booking_uid || s.uid === p.cal_booking_uid));
         const past = new Date(s0.end) < new Date();
         const planHref = plan ? `#planner?id=${plan.id}`
-            : `#planner?new=1&uid=${encodeURIComponent(s0.uid)}&date=${dayKey(s0.start)}&time=${encodeURIComponent(fmtHM(s0.start))}&program=${s0.program}`;
+            : `#planner?new=1&uid=${encodeURIComponent(s0.sessionId || s0.uid)}&date=${dayKey(s0.start)}&time=${encodeURIComponent(fmtHM(s0.start))}&program=${s0.program}`;
 
         const d = drawer(`
             <div class="row" style="justify-content:space-between;flex-wrap:nowrap">
@@ -501,13 +537,20 @@
                 <h2 style="margin-top:.5rem">${fmt.longDay(s0.start)}</h2><p class="muted small" style="margin:.2rem 0 0">${fmt.time(s0.start)} – ${fmt.time(s0.end)}${s0.location ? ' · ' + esc(s0.location) : ''}</p></div>
                 <button class="close" data-close aria-label="Close"><i class="fas fa-xmark"></i></button>
             </div>
-            <div class="row" style="margin-top:1rem"><a class="btn ${plan ? 'btn-dark' : 'btn-ghost'} btn-sm" href="${planHref}" data-close><i class="fas fa-clipboard-list"></i>${plan ? 'Open plan: ' + esc(plan.title) : 'Create session plan'}</a>${statusPill(s0.status)}</div>
+            <div class="row" style="margin-top:1rem"><a class="btn ${plan ? 'btn-dark' : 'btn-ghost'} btn-sm" href="${planHref}" data-close><i class="fas fa-clipboard-list"></i>${plan ? 'Open plan: ' + esc(plan.title) : 'Create session plan'}</a>
+                ${!past && people.length < (s0.capacity || 1) ? `<button class="btn btn-ghost btn-sm" id="ss-add"><i class="fas fa-user-plus"></i>Add player</button>` : ''}
+                ${!past ? `<button class="btn btn-ghost btn-sm" id="ss-cancel" style="color:#b91c1c"><i class="fas fa-ban"></i>Cancel session</button>` : ''}</div>
+            ${s0.capacity > 1 ? `<p class="small muted" style="margin:.6rem 0 0">${people.length} of ${s0.capacity} spots taken</p>` : ''}
             ${people.map(({ s, a, k }, i) => {
                 const n = noteOf(k) || {};
                 return `<section style="border-top:1px solid var(--line);padding-top:1.1rem">
                     <div class="row" style="justify-content:space-between">
                         <div><b style="font-size:1.05rem">${esc(a.name || a.email)}</b><div class="small muted">${esc(a.email)}</div></div>
-                        <button class="btn btn-ghost btn-sm" data-crm="${esc(String(a.email).toLowerCase())}"><i class="fas fa-address-card"></i>Profile</button>
+                        <div class="row">
+                            ${past ? `<div class="seg" data-att="${i}"><button type="button" data-v="attended" class="${s.attendance === 'attended' ? 'on' : ''}">Attended</button><button type="button" data-v="no_show" class="${s.attendance === 'no_show' ? 'on' : ''}">No-show</button></div>`
+                                   : `<button class="btn btn-ghost btn-sm" data-pcancel="${i}" style="color:#b91c1c">Cancel spot</button>`}
+                            <button class="btn btn-ghost btn-sm" data-crm="${esc(String(a.email).toLowerCase())}"><i class="fas fa-address-card"></i>Profile</button>
+                        </div>
                     </div>
                     ${n.player_comment ? `<div class="comment-box" style="margin-top:.75rem"><b class="small">Player comment${n.comment_at ? ' · ' + fmt.date(n.comment_at) : ''}:</b><br>${esc(n.player_comment)}</div>` : ''}
                     <form data-fb="${i}" style="margin-top:.85rem;display:grid;gap:.7rem">
@@ -517,8 +560,33 @@
                         <div class="row" style="justify-content:space-between"><span class="small muted">${n.feedback_at ? 'Sent ' + fmt.date(n.feedback_at) : 'Player sees this in their portal'}</span><button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-paper-plane"></i>Save feedback</button></div>
                     </form>
                 </section>`;
-            }).join('') || '<section><p class="muted">No attendees on this booking.</p></section>'}
+            }).join('') || '<section><p class="muted">No players booked yet.</p></section>'}
         `);
+        const reopen = async () => { clearCalCache(); closeDrawer(); if ((location.hash || '#').startsWith('#schedule')) schedule(true); };
+        // Attendance (past sessions)
+        d.querySelectorAll('[data-att]').forEach(seg => seg.querySelectorAll('button').forEach(btn => btn.addEventListener('click', async () => {
+            const { s } = people[+seg.dataset.att];
+            const v = btn.classList.contains('on') ? 'booked' : btn.dataset.v;
+            const { error } = await sb.from('session_bookings').update({ status: v }).eq('id', s.uid);
+            if (error) return toast(error.message, true);
+            s.attendance = v; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === v));
+            clearCalCache(); toast(v === 'booked' ? 'Attendance cleared' : v === 'attended' ? 'Marked attended' : 'Marked no-show');
+        })));
+        // Cancel one player's spot
+        d.querySelectorAll('[data-pcancel]').forEach(btn => btn.addEventListener('click', () => {
+            const { s, a } = people[+btn.dataset.pcancel];
+            confirmDialog(`Cancel ${a.name || a.email}'s spot?`, `${fmt.longDay(s.start)} at ${fmt.time(s.start)}`, async (credit, notify) => {
+                await calFn({ action: 'owner-cancel', session_booking_id: s.uid, credit, notify });
+                toast('Spot cancelled'); reopen();
+            });
+        }));
+        d.querySelector('#ss-cancel')?.addEventListener('click', () => {
+            confirmDialog('Cancel this whole session?', `${fmt.longDay(s0.start)} at ${fmt.time(s0.start)} · ${people.length} player(s) will be notified`, async (credit, notify) => {
+                await calFn({ action: 'owner-cancel-session', session_id: s0.sessionId, credit, notify });
+                toast('Session cancelled'); reopen();
+            });
+        });
+        d.querySelector('#ss-add')?.addEventListener('click', () => addPlayerDialog(s0, reopen));
         d.querySelectorAll('.stars-input').forEach(w => w.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
             w.dataset.rating = w.dataset.rating === b.dataset.r ? 0 : b.dataset.r;
             w.querySelectorAll('button').forEach(x => x.classList.toggle('on', +x.dataset.r <= +w.dataset.rating));
@@ -808,6 +876,251 @@
         };
     }
 
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  CALENDAR HELPERS (dialogs used by Schedule)
+    // ════════════════════════════════════════════════════════════════════════
+    const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    // Package prefixes (the part of the key before "-") with a friendly label, e.g. indhg → Individual · Hocker Grove
+    function prefixOptions() {
+        const map = {};
+        D.types.forEach(t => { const pfx = t.key.split('-')[0]; if (!map[pfx] || t.active) map[pfx] = { pfx, label: t.name.replace(/\s*\(retired\)/i, ''), program: t.program, active: t.active || map[pfx]?.active }; });
+        D.rules.forEach(r => r.prefixes.forEach(pfx => { map[pfx] ||= { pfx, label: pfx, program: programOfKey(pfx + '-0'), active: true }; }));
+        return Object.values(map).sort((a, b) => (b.active - a.active) || a.label.localeCompare(b.label));
+    }
+    const prefixLabel = (pfx) => prefixOptions().find(o => o.pfx === pfx)?.label || pfx;
+    const prefixChecks = (name, selected = [], activeOnly = true) => prefixOptions().filter(o => o.active || !activeOnly || selected.includes(o.pfx))
+        .map(o => `<label class="row small" style="gap:.35rem;min-width:46%"><input type="checkbox" name="${name}" value="${o.pfx}" ${selected.includes(o.pfx) ? 'checked' : ''}>${esc(o.label)} <span class="muted">(${o.pfx})</span></label>`).join('');
+    const toLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
+
+    function confirmDialog(title, sub, onConfirm) {
+        const d = drawer(`
+            <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2>${esc(title)}</h2><button class="close" data-close><i class="fas fa-xmark"></i></button></div>
+            <p class="muted small" style="margin:.4rem 0 0">${esc(sub)}</p>
+            <section style="display:grid;gap:.6rem">
+                <label class="row small" style="gap:.5rem"><input type="checkbox" id="cd-credit" checked>Give the session back to the player's package</label>
+                <label class="row small" style="gap:.5rem"><input type="checkbox" id="cd-notify" checked>Email the player(s) a cancellation notice</label>
+            </section>
+            <section class="row"><button class="btn btn-dark" id="cd-go" style="background:#b91c1c"><i class="fas fa-ban"></i>Yes, cancel</button><button class="btn btn-ghost" data-close>Keep it</button></section>`);
+        d.querySelector('#cd-go').onclick = async (e) => {
+            e.target.disabled = true;
+            try { await onConfirm(d.querySelector('#cd-credit').checked, d.querySelector('#cd-notify').checked); }
+            catch (err) { toast(err.message, true); e.target.disabled = false; }
+        };
+    }
+
+    function addPlayerDialog(s0, done) {
+        const pfx = s0.prefixes || [];
+        const candidates = D.bookings.filter(b => pfx.includes((b.package_key || '').split('-')[0])
+            && (b.sessions_remaining === null || b.sessions_remaining > 0) && !(b.refunded_cents > 0 && b.sessions_remaining === 0));
+        const slotId = s0.ruleId ? `r:${s0.ruleId}:${Math.round(new Date(s0.start).getTime() / 1000)}` : `s:${s0.sessionId}`;
+        const d = drawer(`
+            <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2>Add a player</h2><button class="close" data-close><i class="fas fa-xmark"></i></button></div>
+            <p class="muted small" style="margin:.4rem 0 0">${fmt.longDay(s0.start)} at ${fmt.time(s0.start)} · uses one session from the player's package</p>
+            <section><input class="inp" id="ap-q" placeholder="Search name or email…"></section>
+            <section id="ap-list"></section>
+            <label class="row small" style="gap:.5rem"><input type="checkbox" id="ap-notify" checked>Email the player a confirmation</label>`);
+        const paint = () => {
+            const q = d.querySelector('#ap-q').value.toLowerCase();
+            const list = candidates.filter(b => !q || `${b.player_name} ${b.email}`.toLowerCase().includes(q));
+            d.querySelector('#ap-list').innerHTML = list.map(b => `<div class="list-item"><div style="flex:1"><b>${esc(b.player_name || b.email)}</b>
+                <div class="small muted">${esc(b.email)} · ${esc(pkgName(b.package_key))} · ${b.sessions_remaining ?? '∞'} left</div></div>
+                <button class="btn btn-primary btn-sm" data-bk="${b.id}">Add</button></div>`).join('')
+                || `<p class="muted small">No packages with sessions left for this program.${pfx.length ? '' : ' (This session has no program set.)'}</p>`;
+            d.querySelectorAll('[data-bk]').forEach(btn => btn.onclick = async () => {
+                btn.disabled = true;
+                try { await calFn({ action: 'owner-add', booking_id: btn.dataset.bk, slot_id: slotId, notify: d.querySelector('#ap-notify').checked });
+                      D.bookings = null; toast('Player added'); done(); }
+                catch (err) { toast(err.message, true); btn.disabled = false; }
+            });
+        };
+        d.querySelector('#ap-q').oninput = paint; paint();
+    }
+
+    function editBlock(b) {
+        const v = b || {};
+        const d = drawer(`
+            <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2>${b ? 'Blocked time' : 'Block time'}</h2><button class="close" data-close><i class="fas fa-xmark"></i></button></div>
+            <p class="muted small" style="margin:.4rem 0 0">Nobody can book during this time. Existing bookings are not cancelled automatically — cancel them from the schedule if needed.</p>
+            <form id="bk-form" class="grid g-2" style="margin-top:1.2rem">
+                <div class="field"><label>From</label><input class="inp" type="datetime-local" name="from" required value="${toLocalInput(v.starts_at)}"></div>
+                <div class="field"><label>To</label><input class="inp" type="datetime-local" name="to" required value="${toLocalInput(v.ends_at)}"></div>
+                <div class="field" style="grid-column:1/-1"><label>Reason (only you see this)</label><input class="inp" name="reason" value="${esc(v.reason || '')}" placeholder="Holiday, field closed, tournament…"></div>
+                <div class="field" style="grid-column:1/-1"><label>Applies to (leave all unticked = everything)</label><div class="row">${prefixChecks('pfx', v.prefixes || [])}</div></div>
+                <div style="grid-column:1/-1" class="row"><button class="btn btn-primary" type="submit"><i class="fas fa-check"></i>Save</button>
+                ${b ? `<button type="button" class="btn btn-ghost" id="bk-del" style="color:#b91c1c"><i class="fas fa-trash"></i>Remove block</button>` : ''}</div>
+            </form>`);
+        d.querySelector('#bk-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const row = { starts_at: new Date(fd.get('from')).toISOString(), ends_at: new Date(fd.get('to')).toISOString(),
+                          reason: fd.get('reason') || null, prefixes: fd.getAll('pfx').length ? fd.getAll('pfx') : null };
+            if (row.ends_at <= row.starts_at) return toast('"To" must be after "From"', true);
+            const q = b ? sb.from('calendar_blocks').update(row).eq('id', b.id) : sb.from('calendar_blocks').insert(row);
+            const { error } = await q; if (error) return toast(error.message, true);
+            await loadCal(true); toast('Saved'); closeDrawer(); rerenderCal();
+        };
+        d.querySelector('#bk-del')?.addEventListener('click', async () => {
+            if (!confirm('Remove this block? Those times become bookable again.')) return;
+            const { error } = await sb.from('calendar_blocks').delete().eq('id', b.id); if (error) return toast(error.message, true);
+            await loadCal(true); toast('Block removed'); closeDrawer(); rerenderCal();
+        });
+    }
+
+    function editAdhocSession() {
+        const d = drawer(`
+            <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2>New one-off session</h2><button class="close" data-close><i class="fas fa-xmark"></i></button></div>
+            <p class="muted small" style="margin:.4rem 0 0">For an extra session outside the weekly availability. Players with a matching package can book it online.</p>
+            <form id="as-form" class="grid g-2" style="margin-top:1.2rem">
+                <div class="field" style="grid-column:1/-1"><label>Title (players see this)</label><input class="inp" name="title" required placeholder="Group Session"></div>
+                <div class="field"><label>Date</label><input class="inp" type="date" name="date" required value="${todayKey()}"></div>
+                <div class="field"><label>Start time</label><input class="inp" type="time" name="time" required value="17:00"></div>
+                <div class="field"><label>Duration (min)</label><input class="inp" type="number" name="dur" min="15" step="5" required value="60"></div>
+                <div class="field"><label>Spots</label><input class="inp" type="number" name="cap" min="1" required value="1"></div>
+                <div class="field" style="grid-column:1/-1"><label>Location</label><input class="inp" name="location"></div>
+                <div class="field" style="grid-column:1/-1"><label>Who can book it</label><div class="row">${prefixChecks('pfx', [])}</div></div>
+                <div style="grid-column:1/-1"><button class="btn btn-primary" type="submit"><i class="fas fa-check"></i>Create session</button></div>
+            </form>`);
+        d.querySelector('#as-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const pf = fd.getAll('pfx'); if (!pf.length) return toast('Tick at least one package type', true);
+            const start = new Date(`${fd.get('date')}T${fd.get('time')}:00`);
+            const end = new Date(start.getTime() + Number(fd.get('dur')) * 60000);
+            const { error } = await sb.from('cal_sessions').insert({ title: fd.get('title'), prefixes: pf, location: fd.get('location') || null,
+                starts_at: start.toISOString(), ends_at: end.toISOString(), capacity: Number(fd.get('cap')) });
+            if (error) return toast(error.message, true);
+            clearCalCache(); toast('Session created'); closeDrawer(); rerenderCal();
+        };
+    }
+    const rerenderCal = () => { clearCalCache(); const h = (location.hash || '').slice(1).split('?')[0]; if (h === 'availability') availability(); else schedule(true); };
+
+    // ════════════════════════════════════════════════════════════════════════
+    //  AVAILABILITY (weekly hours, blocked time, booking rules)
+    // ════════════════════════════════════════════════════════════════════════
+    async function availability() {
+        view.innerHTML = loader();
+        try { await Promise.all([loadCore(), loadCal(true)]); } catch (e) { view.innerHTML = errorCard(e); return; }
+        const st = D.settings || {};
+        const upcomingBlocks = D.blocks.filter(b => new Date(b.ends_at) > new Date());
+        view.innerHTML = header('Availability', 'When players can book. Times are Central. Changes apply to the website immediately.',
+                `<button class="btn btn-ghost" id="av-block"><i class="fas fa-ban"></i>Block time</button><button class="btn btn-primary" id="av-new"><i class="fas fa-plus"></i>Add hours</button>`) + `
+            <div class="card" style="margin-bottom:1rem"><h2>Weekly hours</h2>
+                ${D.rules.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Day</th><th>Hours</th><th>Session</th><th>For packages</th><th>Location</th><th class="num">Spots</th><th>Dates</th><th></th></tr></thead>
+                <tbody>${D.rules.map(r => `<tr class="click" data-rule="${r.id}" style="${r.active ? '' : 'opacity:.5'}">
+                    <td><b>${WEEKDAYS[r.weekday]}</b></td>
+                    <td>${r.start_time.slice(0, 5)}–${r.end_time.slice(0, 5)}</td>
+                    <td>${esc(r.name)}<div class="small muted">${r.duration_min} min${r.step_min && r.step_min !== r.duration_min ? ` · every ${r.step_min} min` : ''}</div></td>
+                    <td class="small">${r.prefixes.map(x => esc(prefixLabel(x))).join(', ')}</td>
+                    <td class="small">${esc(r.location || '—')}</td>
+                    <td class="num">${r.capacity}</td>
+                    <td class="small">${r.valid_from || r.valid_until ? `${r.valid_from ? fmt.date(r.valid_from + 'T12:00:00') : '…'} → ${r.valid_until ? fmt.date(r.valid_until + 'T12:00:00') : '…'}` : 'Always'}</td>
+                    <td>${r.active ? '<span class="pill green">On</span>' : '<span class="pill">Off</span>'}</td></tr>`).join('')}</tbody></table></div>`
+                : `<div class="empty">No weekly hours yet — nobody can book online until you add some.<br><button class="btn btn-primary btn-sm" id="av-new2" style="margin-top:.75rem"><i class="fas fa-plus"></i>Add your first hours</button></div>`}
+            </div>
+            <div class="grid g-2">
+                <div class="card"><h2>Blocked time <button class="btn btn-ghost btn-sm" id="av-block2"><i class="fas fa-plus"></i>Block</button></h2>
+                    ${upcomingBlocks.length ? upcomingBlocks.map(b => `<div class="list-item" style="cursor:pointer" data-blockid="${b.id}"><i class="fas fa-ban muted"></i>
+                        <div style="flex:1"><b>${fmt.day(b.starts_at)} ${fmt.time(b.starts_at)} → ${dayKey(b.ends_at) !== dayKey(b.starts_at) ? fmt.day(b.ends_at) + ' ' : ''}${fmt.time(b.ends_at)}</b>
+                        <div class="small muted">${esc(b.reason || '')}${b.prefixes ? ' · ' + b.prefixes.map(prefixLabel).map(esc).join(', ') : ' · everything'}</div></div></div>`).join('')
+                    : '<div class="empty">Nothing blocked. Use this for holidays, closed fields or days you\'re away.</div>'}
+                </div>
+                <div class="card"><h2>Booking rules</h2>
+                    <form id="st-form" style="display:grid;gap:.8rem">
+                        <div class="grid g-2">
+                            <div class="field"><label>Players can change/cancel until (hours before)</label><input class="inp" type="number" min="0" name="cancel_hours" value="${st.cancel_hours ?? 24}"></div>
+                            <div class="field"><label>Minimum notice to book (hours)</label><input class="inp" type="number" min="0" name="min_notice_hours" value="${st.min_notice_hours ?? 12}"></div>
+                            <div class="field"><label>Book up to (days ahead)</label><input class="inp" type="number" min="1" name="horizon_days" value="${st.horizon_days ?? 60}"></div>
+                            <div class="field"><label>Coach email (copy of bookings)</label><input class="inp" type="email" name="coach_email" value="${esc(st.coach_email || '')}"></div>
+                        </div>
+                        <label class="row small" style="gap:.5rem"><input type="checkbox" name="coach_notify" ${st.coach_notify !== false ? 'checked' : ''}>Send the coach a copy of every confirmation and cancellation</label>
+                        <label class="row small" style="gap:.5rem"><input type="checkbox" name="allow_siblings_same_slot" ${st.allow_siblings_same_slot !== false ? 'checked' : ''}>Siblings can book the same time slot <span class="muted">(same family email, each with their own package)</span></label>
+                        <div><button class="btn btn-primary btn-sm" type="submit"><i class="fas fa-check"></i>Save rules</button></div>
+                    </form>
+                </div>
+            </div>
+            <div class="card" style="margin-top:1rem"><h2>Move over from Cal.com</h2>
+                <p class="small muted" style="margin:0 0 .8rem">One-time step: copies every upcoming Cal.com booking into this calendar (players keep their spots, coach feedback moves with them). Safe to run twice — already-imported bookings are skipped. Set up your weekly hours first so imported sessions line up with them.</p>
+                <button class="btn btn-dark btn-sm" id="av-import"><i class="fas fa-file-import"></i>Import upcoming Cal.com bookings</button>
+                <div id="av-import-out" class="small" style="margin-top:.8rem"></div>
+            </div>`;
+        const newRule = () => editRule(null);
+        document.getElementById('av-new').onclick = newRule;
+        document.getElementById('av-new2')?.addEventListener('click', newRule);
+        document.getElementById('av-block').onclick = () => editBlock(null);
+        document.getElementById('av-block2').onclick = () => editBlock(null);
+        view.querySelectorAll('[data-rule]').forEach(el => el.onclick = () => editRule(D.rules.find(r => r.id === el.dataset.rule)));
+        view.querySelectorAll('[data-blockid]').forEach(el => el.onclick = () => editBlock(D.blocks.find(b => b.id === el.dataset.blockid)));
+        document.getElementById('st-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const f = Object.fromEntries(new FormData(e.target));
+            const row = { id: 1, cancel_hours: +f.cancel_hours, min_notice_hours: +f.min_notice_hours, horizon_days: +f.horizon_days,
+                          coach_email: f.coach_email || null, coach_notify: !!f.coach_notify, allow_siblings_same_slot: !!f.allow_siblings_same_slot };
+            const { error } = await sb.from('calendar_settings').upsert(row); if (error) return toast(error.message, true);
+            await loadCal(true); toast('Booking rules saved');
+        };
+        document.getElementById('av-import').onclick = async (e) => {
+            if (!confirm('Import all upcoming Cal.com bookings into the new calendar now?')) return;
+            e.target.disabled = true; const out = document.getElementById('av-import-out'); out.innerHTML = loader('Importing…');
+            try {
+                const r = await calFn({ action: 'import-cal' });
+                out.innerHTML = `<b>Done.</b> Found ${r.cal_bookings} Cal.com bookings · imported ${r.imported} player spots (${r.linked_to_package} linked to a package) · ${r.already} already imported · ${r.notes_moved} notes moved.
+                    ${r.problems?.length ? `<div class="muted" style="margin-top:.4rem">Problems:<br>${r.problems.map(esc).join('<br>')}</div>` : ''}`;
+                clearCalCache();
+            } catch (err) { out.innerHTML = `<span style="color:#b91c1c">${esc(err.message)}</span>`; }
+            e.target.disabled = false;
+        };
+    }
+
+    function editRule(r) {
+        const v = r || { active: true, duration_min: 60, capacity: 1, start_time: '17:00', end_time: '20:00', prefixes: [] };
+        const d = drawer(`
+            <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2>${r ? 'Edit hours' : 'Add weekly hours'}</h2><button class="close" data-close><i class="fas fa-xmark"></i></button></div>
+            <form id="rl-form" class="grid g-2" style="margin-top:1.2rem">
+                <div class="field" style="grid-column:1/-1"><label>${r ? 'Day' : 'Days (tick every day with these hours)'}</label>
+                    <div class="row">${WEEKDAYS.map((w, i) => r
+                        ? `<label class="row small" style="gap:.3rem"><input type="radio" name="wd" value="${i}" ${v.weekday === i ? 'checked' : ''}>${w.slice(0, 3)}</label>`
+                        : `<label class="row small" style="gap:.3rem"><input type="checkbox" name="wd" value="${i}">${w.slice(0, 3)}</label>`).join('')}</div></div>
+                <div class="field"><label>From</label><input class="inp" type="time" name="start_time" required value="${v.start_time.slice(0, 5)}"></div>
+                <div class="field"><label>Until</label><input class="inp" type="time" name="end_time" required value="${v.end_time.slice(0, 5)}"></div>
+                <div class="field"><label>Session length (min)</label><input class="inp" type="number" min="15" step="5" name="duration_min" required value="${v.duration_min}"></div>
+                <div class="field"><label>New session every (min, optional)</label><input class="inp" type="number" min="5" step="5" name="step_min" value="${v.step_min ?? ''}" placeholder="= session length"></div>
+                <div class="field"><label>Spots per session</label><input class="inp" type="number" min="1" name="capacity" required value="${v.capacity}"></div>
+                <div class="field"><label>Name players see</label><input class="inp" name="name" required value="${esc(v.name || '')}" placeholder="Individual Session"></div>
+                <div class="field" style="grid-column:1/-1"><label>Location</label><input class="inp" name="location" value="${esc(v.location || '')}" placeholder="Hocker Grove MS"></div>
+                <div class="field" style="grid-column:1/-1"><label>Which packages can book these hours</label><div class="row">${prefixChecks('pfx', v.prefixes)}</div></div>
+                <div class="field"><label>Starting (optional)</label><input class="inp" type="date" name="valid_from" value="${v.valid_from || ''}"></div>
+                <div class="field"><label>Ending (optional)</label><input class="inp" type="date" name="valid_until" value="${v.valid_until || ''}"></div>
+                <div class="field"><label>Min. notice override (hours)</label><input class="inp" type="number" min="0" name="min_notice_hours" value="${v.min_notice_hours ?? ''}" placeholder="Use default"></div>
+                <div class="field"><label>Status</label><select class="inp" name="active"><option value="true" ${v.active ? 'selected' : ''}>On</option><option value="false" ${!v.active ? 'selected' : ''}>Off</option></select></div>
+                <p class="small muted" style="grid-column:1/-1;margin:0">Example: 17:00–19:00 with 60-min sessions gives 17:00 and 18:00. Group sessions: set spots to the group size.</p>
+                <div style="grid-column:1/-1" class="row"><button class="btn btn-primary" type="submit"><i class="fas fa-check"></i>Save</button>
+                ${r ? `<button type="button" class="btn btn-ghost" id="rl-del" style="color:#b91c1c"><i class="fas fa-trash"></i>Delete</button>` : ''}</div>
+            </form>`);
+        d.querySelector('#rl-form').onsubmit = async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const days = fd.getAll('wd').map(Number); const pf = fd.getAll('pfx');
+            if (!days.length) return toast('Pick at least one day', true);
+            if (!pf.length) return toast('Pick at least one package type', true);
+            if (fd.get('end_time') <= fd.get('start_time')) return toast('"Until" must be after "From"', true);
+            const num = (x) => x === '' || x === null ? null : Number(x);
+            const base = { name: fd.get('name'), prefixes: pf, location: fd.get('location') || null, start_time: fd.get('start_time'), end_time: fd.get('end_time'),
+                duration_min: +fd.get('duration_min'), step_min: num(fd.get('step_min')), capacity: +fd.get('capacity'),
+                valid_from: fd.get('valid_from') || null, valid_until: fd.get('valid_until') || null,
+                min_notice_hours: num(fd.get('min_notice_hours')), active: fd.get('active') === 'true' };
+            const q = r ? sb.from('calendar_rules').update({ ...base, weekday: days[0] }).eq('id', r.id)
+                        : sb.from('calendar_rules').insert(days.map(wd => ({ ...base, weekday: wd })));
+            const { error } = await q; if (error) return toast(error.message, true);
+            toast('Hours saved'); closeDrawer(); availability();
+        };
+        d.querySelector('#rl-del')?.addEventListener('click', async () => {
+            if (!confirm('Delete these hours? Sessions already booked stay on the calendar.')) return;
+            const { error } = await sb.from('calendar_rules').delete().eq('id', r.id); if (error) return toast(error.message, true);
+            toast('Deleted'); closeDrawer(); availability();
+        });
+    }
+
     // ── Boot ────────────────────────────────────────────────────────────────
-    router({ dashboard, finance, crm, schedule: () => schedule(), planner, types, codes }, 'dashboard');
+    router({ dashboard, finance, crm, schedule: () => schedule(), availability, planner, types, codes }, 'dashboard');
 })();

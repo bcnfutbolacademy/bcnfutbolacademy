@@ -1,6 +1,6 @@
 // BCN Fútbol Academy — Player portal
 (async function () {
-    const { sb, cal, esc, fmt, parseMoney, toast, drawer, closeDrawer, loader, stars, statusPill, router } = BCN;
+    const { sb, esc, fmt, parseMoney, toast, drawer, closeDrawer, loader, stars, statusPill, router, flattenSessions, SESSION_SELECT } = BCN;
     const view = document.getElementById('view');
 
     const me = await BCN.requireAuth(null);
@@ -25,8 +25,19 @@
         S.bookings = b.data || [];
         S.notes = n.data || [];
         (t.data || []).forEach(x => (S.types[x.key] = x));
-        try { S.sessions = await cal('my-sessions'); S.calError = null; }
-        catch (e) { S.sessions = []; S.calError = e.message; console.error(e); }
+        // My sessions: RLS returns only sessions I'm booked into, and only my own rows inside them
+        const { data: rows, error } = await sb.from('cal_sessions').select(SESSION_SELECT).order('starts_at');
+        if (error) { S.sessions = []; S.calError = error.message; console.error(error); }
+        else {
+            S.calError = null;
+            S.sessions = flattenSessions(rows);
+            // A session I cancelled myself still shows (as cancelled) so the history is complete
+            (rows || []).forEach(cs => (cs.session_bookings || []).filter(b => b.status === 'cancelled').forEach(b => S.sessions.push({
+                uid: b.id, sessionId: cs.id, title: cs.title, start: cs.starts_at, end: cs.ends_at, location: cs.location,
+                program: BCN.programOfPrefixes(cs.prefixes), status: 'cancelled', attendance: 'cancelled',
+                attendees: [{ name: b.player_name, email: b.email }],
+            })));
+        }
     }
 
     // Multi-attendee (group) bookings store one note per player: "<uid>::<email>"
@@ -92,8 +103,10 @@
                 <div><h2>${esc(s.title || 'Session')}</h2><p class="muted small" style="margin:.25rem 0 0">${fmt.longDay(s.start)} · ${fmt.time(s.start)}–${fmt.time(s.end)}</p></div>
                 <button class="close" data-close aria-label="Close"><i class="fas fa-xmark"></i></button>
             </div>
+            ${s.token && s.status !== 'cancelled' && s.attendance === 'booked' && new Date(s.start) > now()
+                ? `<div class="row" style="margin-top:1rem"><a class="btn btn-ghost btn-sm" href="manage.html?t=${encodeURIComponent(s.token)}"><i class="fas fa-calendar-days"></i>Reschedule or cancel</a></div>` : ''}
             <section><dl class="kv">
-                <dt>Status</dt><dd>${statusPill(s.status) || '<span class="pill green">Confirmed</span>'}</dd>
+                <dt>Status</dt><dd>${statusPill(s.status) || (s.attendance === 'attended' ? '<span class="pill green">Attended</span>' : s.attendance === 'no_show' ? '<span class="pill">Missed</span>' : '<span class="pill green">Confirmed</span>')}</dd>
                 ${s.location ? `<dt>Location</dt><dd>${esc(s.location)}</dd>` : ''}
                 <dt>Program</dt><dd style="text-transform:capitalize">${esc(s.program)}</dd>
             </dl></section>
