@@ -271,7 +271,7 @@
             if (loaded[program]) return;
             loaded[program] = true;
             box.innerHTML = '<p class="text-gray-500 font-normal text-sm"><i class="fas fa-spinner fa-spin mr-2"></i>Checking open times…</p>';
-            fetch(EDGE + '/get-slots?program=' + program, { headers: { apikey: ANON, Authorization: 'Bearer ' + ANON } })
+            fetch(EDGE + '/calendar?action=preview&program=' + program, { headers: { apikey: ANON, Authorization: 'Bearer ' + ANON } })
                 .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
                 .then(function (data) {
                     var byDay = {}, order = [];
