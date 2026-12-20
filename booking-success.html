@@ -60,6 +60,7 @@
                 <a href="index.html" class="text-white hover:text-primary">Home</a>
                 <a href="programs.html" class="text-white hover:text-primary">Programs</a>
                 <a href="contact.html" class="text-white hover:text-primary">Contact</a>
+                <a href="login.html" class="text-white hover:text-primary"><i class="fas fa-user-circle mr-1"></i>Log in</a>
                 <a href="book-now.html" class="bg-primary hover:bg-green-800 text-white font-bold px-5 py-2 rounded-full transition duration-300">Book Now</a>
             </div>
             <div class="md:hidden">
@@ -72,6 +73,7 @@
             <a href="index.html" class="block py-2 px-4 text-sm text-white hover:bg-primary">Home</a>
             <a href="programs.html" class="block py-2 px-4 text-sm text-white hover:bg-primary">Programs</a>
             <a href="contact.html" class="block py-2 px-4 text-sm text-white hover:bg-primary">Contact</a>
+            <a href="login.html" class="block py-2 px-4 text-sm text-white hover:bg-primary"><i class="fas fa-user-circle mr-1"></i>Log in</a>
             <a href="book-now.html" class="block py-2 px-4 text-sm font-bold text-white bg-primary hover:bg-green-800">Book Now</a>
         </div>
     </nav>
@@ -277,9 +279,9 @@
             'individual-8':        { name: 'Individual Sessions', sessions: 8,    price: '$440' },
             'individual-12':       { name: 'Individual Sessions', sessions: 12,   price: '$600' },
             'individual-16':       { name: 'Individual Sessions', sessions: 16,   price: '$720' },
-            'group-4':             { name: 'Group Sessions',      sessions: 4,    price: '$120' },
-            'group-8':             { name: 'Group Sessions',      sessions: 8,    price: '$220' },
-            'group-12':            { name: 'Group Sessions',      sessions: 12,   price: '$300' },
+            'group-4':             { name: 'Group Sessions',      sessions: 4,    price: '$160' },
+            'group-8':             { name: 'Group Sessions',      sessions: 8,    price: '$300' },
+            'group-12':            { name: 'Group Sessions',      sessions: 12,   price: '$420' },
             'group-16':            { name: 'Group Sessions',      sessions: 16,   price: '$360' },
             'summer-4':            { name: 'Summer Development',  sessions: 4,    price: '$160' },
             'summer-8':            { name: 'Summer Development',  sessions: 8,    price: '$280' },
@@ -314,7 +316,7 @@
         // ─── URL PARAMS ───────────────────────────────────────────
         const params        = new URLSearchParams(window.location.search);
         const packageKey    = params.get('package') || '';
-        const stripeSession = params.get('session_id') || '';
+        const stripeSession = params.get('session_id') || params.get('payment_intent') || ''; // payment_intent = embedded checkout
         const packageInfo   = PACKAGE_MAP[packageKey] || { name: 'Your package', sessions: null, price: '' };
         const programType   = packageKey.split('-')[0];
 
@@ -376,29 +378,50 @@
         }
 
         // ─── STEP 1: VERIFY PAYMENT ───────────────────────────────
+        let verifyTries = 0;
         async function verifyPayment() {
+            // Embedded checkout: a failed redirect payment (e.g. declined bank auth) goes back to checkout
+            if (params.get('redirect_status') === 'failed') {
+                location.replace('checkout.html?package=' + encodeURIComponent(packageKey) + '&redirect_status=failed');
+                return;
+            }
             if (!stripeSession) {
                 initBanner();
                 return;
             }
             try {
-                const res = await fetch(
-                    `${SUPABASE_URL}/rest/v1/bookings?stripe_session_id=eq.${stripeSession}&select=package_key,sessions_remaining,price_paid,email`,
-                    { headers: { apikey: SUPABASE_ANON, Authorization: 'Bearer ' + SUPABASE_ANON } }
-                );
+                // Look up just this booking (security-definer RPC; the table itself isn't public)
+                const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_checkout_booking`, {
+                    method: 'POST',
+                    headers: { apikey: SUPABASE_ANON, Authorization: 'Bearer ' + SUPABASE_ANON, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ p_ref: stripeSession }),
+                });
                 const data = await res.json();
 
-                if (!data || data.length === 0) {
-                    // Webhook still processing — show spinner and retry
-                    document.getElementById('step-1').innerHTML = `
-                        <div class="bg-white rounded-2xl shadow-sm p-8 text-center">
+                const step1 = document.getElementById('step-1');
+                if (!Array.isArray(data) || data.length === 0) {
+                    // Webhook still processing — hide the form (don't destroy it), show spinner, retry
+                    verifyTries++;
+                    step1.firstElementChild.classList.add('hidden');
+                    let wait = document.getElementById('payment-wait');
+                    if (!wait) {
+                        wait = document.createElement('div');
+                        wait.id = 'payment-wait';
+                        wait.className = 'bg-white rounded-2xl shadow-sm p-8 text-center';
+                        step1.appendChild(wait);
+                    }
+                    wait.innerHTML = verifyTries < 40 ? `
                             <i class="fas fa-spinner fa-spin text-primary text-3xl mb-4"></i>
                             <h2 class="text-xl font-bold text-gray-900 mb-2">Confirming your payment...</h2>
-                            <p class="text-gray-500 font-normal text-sm">This usually takes a few seconds. Please don't close this page.</p>
-                        </div>`;
-                    setTimeout(verifyPayment, 3000);
+                            <p class="text-gray-500 font-normal text-sm">This usually takes a few seconds. Please don't close this page.</p>` : `
+                            <i class="fas fa-circle-exclamation text-gray-400 text-3xl mb-4"></i>
+                            <h2 class="text-xl font-bold text-gray-900 mb-2">We're still confirming your payment</h2>
+                            <p class="text-gray-500 font-normal text-sm">Your payment went through, but it's taking longer than usual to show up. Please refresh this page in a minute, or <a href="contact.html" class="text-primary underline">contact us</a> — keep this page's link.</p>`;
+                    if (verifyTries < 40) setTimeout(verifyPayment, 3000);
                     return;
                 }
+                document.getElementById('payment-wait')?.remove();
+                step1.firstElementChild.classList.remove('hidden');
 
                 const booking = data[0];
                 sessionsRemaining = booking.sessions_remaining;
@@ -417,6 +440,12 @@
 
                 // Pre-fill email
                 if (booking.email) document.getElementById('email').value = booking.email;
+                // Embedded checkout already collected the player details — prefill them
+                if (booking.player_name) document.getElementById('player-name').value = booking.player_name;
+                if (booking.phone) document.getElementById('phone').value = booking.phone;
+                if (booking.level) document.getElementById('level').value = booking.level;
+                if (booking.guardian_name) document.getElementById('guardian-name').value = booking.guardian_name;
+                if (booking.age) { const a = document.getElementById('age'); a.value = booking.age; a.dispatchEvent(new Event('input')); }
                 initBanner(booking);
 
             } catch (err) {
@@ -454,15 +483,22 @@
             // Save player info to Supabase
             if (stripeSession) {
                 try {
-                    await fetch(`${SUPABASE_URL}/rest/v1/bookings?stripe_session_id=eq.${stripeSession}`, {
-                        method: 'PATCH',
+                    await fetch(`${SUPABASE_URL}/rest/v1/rpc/save_checkout_player`, {
+                        method: 'POST',
                         headers: {
                             apikey: SUPABASE_ANON,
                             Authorization: 'Bearer ' + SUPABASE_ANON,
                             'Content-Type': 'application/json',
-                            Prefer: 'return=minimal',
                         },
-                        body: JSON.stringify(playerData),
+                        body: JSON.stringify({
+                            p_ref: stripeSession,
+                            p_player_name: playerData.player_name,
+                            p_email: playerData.email,
+                            p_phone: playerData.phone,
+                            p_age: playerData.age,
+                            p_level: playerData.level,
+                            p_guardian_name: playerData.guardian_name,
+                        }),
                     });
                 } catch (err) { console.error('Save player error:', err); }
             }

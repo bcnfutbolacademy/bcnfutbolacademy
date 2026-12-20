@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Academy — BCN Fútbol Academy</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#000000">
+    <link rel="icon" type="image/png" href="assets/images/bcn-logo.png?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/portal/portal.css?v=1">
+</head>
+<body class="portal">
+<div class="p-shell">
+    <aside class="p-side">
+        <div class="row" style="flex-wrap:nowrap">
+            <a class="p-brand" href="index.html" style="color:#fff;text-decoration:none">
+                <img src="assets/images/bcn-logo.png?v=2" alt="">
+                <div><b>BCN Fútbol Academy</b><small>Player portal</small></div>
+            </a>
+            <div class="p-mobilebar"><button onclick="BCN.signOut()">Log out</button></div>
+        </div>
+        <nav class="p-nav">
+            <a href="#bookings"  data-view="bookings"><i class="fas fa-calendar-check"></i>Bookings</a>
+            <a href="#remaining" data-view="remaining"><i class="fas fa-battery-three-quarters"></i>Remaining sessions</a>
+            <a href="#feedback"  data-view="feedback"><i class="fas fa-clipboard-check"></i>Feedback</a>
+            <a href="#comments"  data-view="comments"><i class="fas fa-comment-dots"></i>Comments</a>
+            <a href="#payments"  data-view="payments"><i class="fas fa-receipt"></i>Payments</a>
+        </nav>
+        <div class="p-side-foot">
+            <div id="me-email" style="word-break:break-all"></div>
+            <a href="book-now.html" style="color:#fff;display:block;margin-top:.6rem;font-weight:600;text-decoration:none"><i class="fas fa-plus" style="margin-right:.4rem;color:var(--bcn-green)"></i>Buy a package</a>
+            <button onclick="BCN.signOut()"><i class="fas fa-arrow-right-from-bracket" style="margin-right:.4rem"></i>Log out</button>
+        </div>
+    </aside>
+    <main class="p-main" id="view"></main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="assets/portal/portal-core.js?v=1"></script>
+<script src="assets/portal/player.js?v=1"></script>
+</body>
+</html>

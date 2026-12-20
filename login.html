@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Log in — BCN Fútbol Academy</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#000000">
+    <link rel="icon" type="image/png" href="assets/images/bcn-logo.png?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="assets/portal/portal.css?v=1">
+    <style>
+        .login-wrap { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
+        .login-hero { background: #000 url('assets/images/hero-background.webp') center/cover; position: relative; color: #fff; display: flex; flex-direction: column; justify-content: space-between; padding: 2.5rem; }
+        .login-hero::before { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(0,0,0,.55), rgba(0,0,0,.85)); }
+        .login-hero > * { position: relative; }
+        .login-hero h1 { font-size: 2.6rem; font-weight: 800; letter-spacing: -.035em; line-height: 1.05; margin: 0 0 1rem; }
+        .login-hero h1 em { color: var(--bcn-yellow); font-style: italic; }
+        .login-hero ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .55rem; color: #d1d5db; font-size: .95rem; }
+        .login-hero li i { color: var(--bcn-green); width: 22px; }
+        .login-form { display: flex; align-items: center; justify-content: center; padding: 2rem 1.25rem; }
+        .login-box { width: 100%; max-width: 400px; }
+        .login-box h2 { font-size: 1.6rem; font-weight: 800; letter-spacing: -.03em; margin: 0 0 .3rem; }
+        .login-box form { display: grid; gap: 1rem; margin-top: 1.5rem; }
+        .login-box .btn { justify-content: center; padding: .75rem 1rem; font-size: .95rem; }
+        .divider { display: flex; align-items: center; gap: .75rem; color: var(--muted); font-size: .78rem; margin: .25rem 0; }
+        .divider::before, .divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+        .sent { background: var(--bcn-green-50); border-radius: 1rem; padding: 1.25rem; text-align: center; margin-top: 1.5rem; }
+        .sent i { font-size: 1.8rem; color: var(--bcn-green); }
+        .linkbtn { background: none; border: 0; color: var(--bcn-green); font-weight: 600; cursor: pointer; padding: 0; font-family: inherit; font-size: .85rem; }
+        .err { color: #b91c1c; font-size: .85rem; }
+        @media (max-width: 860px) { .login-wrap { grid-template-columns: 1fr; } .login-hero { min-height: 220px; padding: 1.5rem; } .login-hero h1 { font-size: 1.8rem; } .login-hero ul { display: none; } }
+    </style>
+</head>
+<body class="portal">
+<div class="login-wrap">
+    <div class="login-hero">
+        <a href="index.html" class="row" style="color:#fff;text-decoration:none">
+            <img src="assets/images/bcn-logo.png?v=2" alt="BCN Fútbol Academy" style="width:46px;height:46px">
+            <b>BCN Fútbol Academy</b>
+        </a>
+        <div>
+            <h1>Your <em>futbolista</em> journey, in one place.</h1>
+            <ul>
+                <li><i class="fas fa-calendar-check"></i>See your upcoming and past sessions</li>
+                <li><i class="fas fa-battery-three-quarters"></i>Track remaining sessions in your package</li>
+                <li><i class="fas fa-comment-dots"></i>Read coach feedback and leave comments</li>
+                <li><i class="fas fa-receipt"></i>View your payment history</li>
+            </ul>
+        </div>
+        <small style="color:#9ca3af">&copy; 2026 BCN Fútbol Academy</small>
+    </div>
+
+    <div class="login-form">
+        <div class="login-box">
+            <h2>Log in</h2>
+            <p class="muted small" style="margin:0">Use the same email you used to pay for your package.</p>
+
+            <form id="magic-form">
+                <div class="field">
+                    <label for="email">Email</label>
+                    <input id="email" type="email" class="inp" autocomplete="email" required placeholder="you@example.com">
+                </div>
+                <div class="field hidden" id="pw-field">
+                    <label for="password">Password</label>
+                    <input id="password" type="password" class="inp" autocomplete="current-password" placeholder="••••••••">
+                </div>
+                <button class="btn btn-primary" id="submit-btn" type="submit"><i class="fas fa-paper-plane"></i><span>Email me a login link</span></button>
+                <div class="divider">or</div>
+                <button class="btn btn-ghost" type="button" id="toggle-pw"><i class="fas fa-key"></i><span>Use a password instead</span></button>
+                <p class="err hidden" id="err"></p>
+            </form>
+
+            <div class="sent hidden" id="sent">
+                <i class="fas fa-envelope-open-text"></i>
+                <h3 style="margin:.5rem 0 .25rem">Check your inbox</h3>
+                <p class="small muted" style="margin:0">We sent a login link to <b id="sent-email"></b>. It expires in 1 hour.</p>
+                <p style="margin:.9rem 0 0"><button class="linkbtn" id="resend">Use a different email</button></p>
+            </div>
+
+            <p class="small muted" style="margin-top:2rem">New to BCN? <a href="book-now.html" class="text-primary" style="font-weight:600">Book your first package</a> — your account is created automatically with that email.</p>
+            <p class="small" style="margin-top:.5rem"><a href="index.html" class="muted">← Back to website</a></p>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="assets/portal/portal-core.js?v=1"></script>
+<script>
+(async function () {
+    const { sb, getProfile } = BCN;
+    const params = new URLSearchParams(location.search);
+    const next = params.get('next');
+    let usePassword = false;
+
+    const $ = (id) => document.getElementById(id);
+    const showErr = (m) => { $('err').textContent = m; $('err').classList.remove('hidden'); };
+
+    async function routeIfSignedIn() {
+        const me = await getProfile();
+        if (!me) return false;
+        if (me.role === 'owner') location.replace(next && next !== 'player.html' ? next : 'owner.html');
+        else location.replace('player.html');
+        return true;
+    }
+
+    // Already logged in, or arriving from a magic link
+    if (await routeIfSignedIn()) return;
+    sb.auth.onAuthStateChange((evt) => { if (evt === 'SIGNED_IN') routeIfSignedIn(); });
+
+    $('toggle-pw').addEventListener('click', () => {
+        usePassword = !usePassword;
+        $('pw-field').classList.toggle('hidden', !usePassword);
+        $('password').required = usePassword;
+        $('submit-btn').querySelector('span').textContent = usePassword ? 'Log in' : 'Email me a login link';
+        $('submit-btn').querySelector('i').className = usePassword ? 'fas fa-arrow-right-to-bracket' : 'fas fa-paper-plane';
+        $('toggle-pw').querySelector('span').textContent = usePassword ? 'Email me a link instead' : 'Use a password instead';
+    });
+
+    $('magic-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        $('err').classList.add('hidden');
+        const email = $('email').value.trim().toLowerCase();
+        const btn = $('submit-btn');
+        btn.disabled = true;
+        try {
+            if (usePassword) {
+                const { error } = await sb.auth.signInWithPassword({ email, password: $('password').value });
+                if (error) throw error;
+                await routeIfSignedIn();
+            } else {
+                const redirect = location.origin + location.pathname.replace(/[^/]*$/, '') + 'login.html' + (next ? '?next=' + encodeURIComponent(next) : '');
+                const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect, shouldCreateUser: true } });
+                if (error) throw error;
+                $('sent-email').textContent = email;
+                $('magic-form').classList.add('hidden');
+                $('sent').classList.remove('hidden');
+            }
+        } catch (err) {
+            const m = String(err.message || err);
+            showErr(/rate limit/i.test(m) ? 'Too many login emails were sent. Please wait a few minutes and try again.' :
+                    /invalid login/i.test(m) ? 'Wrong email or password.' : m);
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
+    $('resend').addEventListener('click', () => {
+        $('sent').classList.add('hidden');
+        $('magic-form').classList.remove('hidden');
+        $('email').focus();
+    });
+})();
+</script>
+</body>
+</html>
