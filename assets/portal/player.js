@@ -20,7 +20,7 @@
         const [b, n, t] = await Promise.all([
             sb.from('bookings').select('*').order('created_at', { ascending: false }),
             sb.from('session_notes').select('*').order('session_start', { ascending: false }),
-            sb.from('booking_types').select('key,name,program,sessions,location'),
+            sb.from('booking_types').select('key,name,program,sessions,location,valid_days'),
         ]);
         S.bookings = b.data || [];
         S.notes = n.data || [];
@@ -188,13 +188,18 @@
                 const unlimited = left === null || total === null;
                 const used = unlimited ? null : Math.max(0, total - left);
                 const pct = unlimited ? 100 : total ? Math.round((left / total) * 100) : 0;
-                const canBook = (unlimited || left > 0) && b.stripe_session_id;
+                // Individual packages can be booked for valid_days after purchase (older packages are exempt)
+                const days = S.types[b.package_key]?.valid_days;
+                const bookBy = days && !b.expiry_exempt ? new Date(new Date(b.created_at).getTime() + days * 864e5) : null;
+                const expired = bookBy && bookBy < new Date() && !unlimited && left > 0;
+                const canBook = (unlimited || left > 0) && b.stripe_session_id && !expired;
                 const href = `booking-success.html?package=${encodeURIComponent(b.package_key)}&session_id=${encodeURIComponent(b.stripe_session_id || '')}`;
                 return `<div class="card">
                     <div class="row" style="justify-content:space-between">
                         <div><div style="font-weight:800;font-size:1.05rem">${esc(pkgName(b.package_key))}</div>
-                        <div class="small muted">Purchased ${fmt.date(b.created_at)}${b.player_name ? ' · ' + esc(b.player_name) : ''}</div></div>
-                        ${unlimited ? '<span class="pill green">Unlimited</span>' : left > 0 ? '<span class="pill green">Active</span>' : '<span class="pill">Completed</span>'}
+                        <div class="small muted">Purchased ${fmt.date(b.created_at)}${b.player_name ? ' · ' + esc(b.player_name) : ''}</div>
+                        ${bookBy && left > 0 ? `<div class="small muted">${expired ? 'Expired' : 'Use by'} ${fmt.date(bookBy.toISOString())}</div>` : ''}</div>
+                        ${unlimited ? '<span class="pill green">Unlimited</span>' : expired ? '<span class="pill">Expired</span>' : left > 0 ? '<span class="pill green">Active</span>' : '<span class="pill">Completed</span>'}
                     </div>
                     <div style="display:flex;align-items:baseline;gap:.4rem;margin:1rem 0 .5rem">
                         <span style="font-size:2.2rem;font-weight:800;letter-spacing:-.04em">${unlimited ? '∞' : left}</span>
