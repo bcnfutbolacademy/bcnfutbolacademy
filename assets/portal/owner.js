@@ -7,7 +7,6 @@
     const me = await BCN.requireAuth('owner');
     if (!me) return;
     document.getElementById('shell').style.visibility = 'visible';
-    document.getElementById('me-email').textContent = me.email;
     window.__me = me;
     BCN.offerPassword(me);
 
@@ -1129,6 +1128,98 @@
         });
     }
 
+    // ── Draw: a soccer pitch to sketch plays on, 5 colours ──────────────
+    function draw() {
+        const COLORS = [['#ffffff', 'White'], ['#facc15', 'Yellow'], ['#ef4444', 'Red'], ['#2563eb', 'Blue'], ['#111827', 'Black']];
+        const SIZES = [['3', 'Thin'], ['6', 'Medium'], ['11', 'Thick']];
+        const KEY = 'bcn.drawing';
+        let strokes = [];
+        try { strokes = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { strokes = []; }
+        let color = COLORS[1][0], size = 6, live = null;
+        const swatch = ([c, n]) => `<button class="draw-sw" data-color="${c}" title="${n}" aria-label="${n}" style="width:30px;height:30px;border-radius:999px;background:${c};border:3px solid ${c === color ? '#449b18' : '#d1d5db'};cursor:pointer;box-shadow:inset 0 0 0 2px #fff"></button>`;
+        view.innerHTML = header('Draw', 'Sketch a play or a drill on the pitch. The drawing stays on this device until you clear it.')
+            + `<div class="card" style="padding:1rem">
+                <div class="row" style="justify-content:space-between;margin-bottom:.8rem;gap:.75rem">
+                    <div class="row" style="gap:.5rem" id="draw-colors">${COLORS.map(swatch).join('')}</div>
+                    <div class="row" style="gap:.4rem">
+                        <select class="inp" id="draw-size" style="width:auto;padding:.35rem .6rem">${SIZES.map(([v, n]) => `<option value="${v}" ${+v === size ? 'selected' : ''}>${n}</option>`).join('')}</select>
+                        <button class="btn btn-ghost btn-sm" id="draw-undo"><i class="fas fa-rotate-left"></i>Undo</button>
+                        <button class="btn btn-ghost btn-sm" id="draw-clear"><i class="fas fa-trash"></i>Clear</button>
+                        <button class="btn btn-dark btn-sm" id="draw-save"><i class="fas fa-download"></i>Save image</button>
+                    </div>
+                </div>
+                <canvas id="pitch" style="display:block;width:100%;border-radius:.75rem;touch-action:none;cursor:crosshair"></canvas>
+            </div>`;
+        const cv = view.querySelector('#pitch'), ctx = cv.getContext('2d');
+        const ASPECT = 68 / 105;
+
+        function field(w, h) {
+            // grass stripes
+            const n = 12;
+            for (let i = 0; i < n; i++) { ctx.fillStyle = i % 2 ? '#3f8f2a' : '#47a030'; ctx.fillRect(i * w / n, 0, w / n + 1, h); }
+            const m = w * 0.04, W = w - 2 * m, H = h - 2 * m, sx = W / 105, sy = H / 68;
+            const X = (x) => m + x * sx, Y = (y) => m + y * sy;
+            ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = Math.max(1.5, w / 450); ctx.lineCap = 'butt';
+            const rect = (x, y, rw, rh) => ctx.strokeRect(X(x), Y(y), rw * sx, rh * sy);
+            rect(0, 0, 105, 68);
+            ctx.beginPath(); ctx.moveTo(X(52.5), Y(0)); ctx.lineTo(X(52.5), Y(68)); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(X(52.5), Y(34), 9.15 * sx, 9.15 * sy, 0, 0, Math.PI * 2); ctx.stroke();
+            rect(0, 13.84, 16.5, 40.32); rect(105 - 16.5, 13.84, 16.5, 40.32);
+            rect(0, 24.84, 5.5, 18.32); rect(105 - 5.5, 24.84, 5.5, 18.32);
+            // goals
+            ctx.strokeRect(X(-2), Y(30.34), 2 * sx, 7.32 * sy); ctx.strokeRect(X(105), Y(30.34), 2 * sx, 7.32 * sy);
+            // penalty arcs
+            const arc = (cx, a0, a1) => { ctx.beginPath(); ctx.ellipse(X(cx), Y(34), 9.15 * sx, 9.15 * sy, 0, a0, a1); ctx.stroke(); };
+            arc(11, -0.93, 0.93); arc(94, Math.PI - 0.93, Math.PI + 0.93);
+            // spots
+            ctx.fillStyle = '#fff';
+            [[52.5, 34], [11, 34], [94, 34]].forEach(([x, y]) => { ctx.beginPath(); ctx.arc(X(x), Y(y), Math.max(2, w / 300), 0, Math.PI * 2); ctx.fill(); });
+        }
+        function paintStroke(s, w, h) {
+            ctx.strokeStyle = s.c; ctx.lineWidth = s.w * (w / 900); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            ctx.beginPath();
+            s.p.forEach(([x, y], i) => i ? ctx.lineTo(x * w, y * h) : ctx.moveTo(x * w, y * h));
+            if (s.p.length === 1) ctx.lineTo(s.p[0][0] * w + 0.01, s.p[0][1] * h);
+            ctx.stroke();
+        }
+        function redraw() {
+            const w = cv.width, h = cv.height;
+            ctx.clearRect(0, 0, w, h); field(w, h);
+            strokes.forEach(s => paintStroke(s, w, h));
+            if (live) paintStroke(live, w, h);
+        }
+        function fit() {
+            const dpr = window.devicePixelRatio || 1, cw = cv.clientWidth;
+            cv.style.height = (cw * ASPECT) + 'px';
+            cv.width = Math.round(cw * dpr); cv.height = Math.round(cw * ASPECT * dpr);
+            redraw();
+        }
+        const store = () => { try { localStorage.setItem(KEY, JSON.stringify(strokes)); } catch (e) {} };
+        const pos = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+        cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); live = { c: color, w: size, p: [pos(e)] }; redraw(); });
+        cv.addEventListener('pointermove', (e) => { if (!live) return; live.p.push(pos(e)); redraw(); });
+        const end = () => { if (!live) return; strokes.push(live); live = null; store(); redraw(); };
+        cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+        view.querySelectorAll('.draw-sw').forEach(b => b.addEventListener('click', () => {
+            color = b.dataset.color;
+            view.querySelectorAll('.draw-sw').forEach(x => x.style.borderColor = x.dataset.color === color ? '#449b18' : '#d1d5db');
+        }));
+        view.querySelector('#draw-size').addEventListener('change', (e) => { size = +e.target.value; });
+        // Clear can be undone: Undo on an empty pitch brings the last cleared drawing back
+        let cleared = null;
+        view.querySelector('#draw-undo').addEventListener('click', () => {
+            if (strokes.length) strokes.pop(); else if (cleared) { strokes = cleared; cleared = null; }
+            store(); redraw();
+        });
+        view.querySelector('#draw-clear').addEventListener('click', () => { if (strokes.length) { cleared = strokes; strokes = []; store(); redraw(); } });
+        view.querySelector('#draw-save').addEventListener('click', () => {
+            const a = document.createElement('a'); a.download = 'bcn-pitch.png'; a.href = cv.toDataURL('image/png'); a.click();
+        });
+        const onResize = () => { if (document.body.contains(cv)) fit(); else window.removeEventListener('resize', onResize); };
+        window.addEventListener('resize', onResize);
+        fit();
+    }
+
     // ── Boot ────────────────────────────────────────────────────────────────
-    router({ dashboard, finance, crm, schedule: () => schedule(), availability, planner, types, codes }, 'dashboard');
+    router({ dashboard, finance, crm, schedule: () => schedule(), availability, planner, draw, types, codes }, 'dashboard');
 })();

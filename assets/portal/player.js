@@ -14,7 +14,6 @@
         document.querySelector('.p-mobilebar').insertAdjacentHTML('afterbegin',
             '<a href="owner.html" style="color:#fff;font-weight:600;font-size:.8rem;margin-right:.6rem;text-decoration:none">Owner dashboard</a>');
     }
-    document.getElementById('me-email').textContent = me.email;
     BCN.offerPassword(me);
 
     // ── State ───────────────────────────────────────────────────────────────
@@ -170,7 +169,7 @@
             const up = upcoming(), pa = past();
             const cancelled = S.sessions.filter(isCancelled);
             view.innerHTML = header(`Hi, ${esc(greetName())}`, 'Your bookings at BCN Fútbol Academy',
-                    `<a class="btn btn-primary" href="#remaining"><i class="fas fa-calendar-plus"></i>Schedule sessions</a>`)
+                    `<div class="row" style="gap:.5rem"><a class="btn btn-ghost" href="book-now.html"><i class="fas fa-plus"></i>Buy a package</a><a class="btn btn-primary" href="#remaining"><i class="fas fa-calendar-plus"></i>Schedule sessions</a></div>`)
                 + calWarning() + summaryKpis() + `
                 <div class="grid g-2">
                     <div class="card"><h2>Upcoming <span class="pill dark">${up.length}</span></h2>
@@ -189,8 +188,9 @@
             current = views.remaining;
             view.innerHTML = loader();
             await loadAll();
-            let mode = 'list';
-            try { mode = localStorage.getItem('bcn.remainingView') || 'list'; } catch (e) {}
+            // Owner (all packages): list by default, with a switch. Players: always cards.
+            let mode = 'cards';
+            if (isOwner) { mode = 'list'; try { mode = localStorage.getItem('bcn.remainingView') || 'list'; } catch (e) {} }
             const info = S.bookings.map(b => {
                 const total = b.sessions_total, left = b.sessions_remaining;
                 const unlimited = left === null || total === null;
@@ -237,9 +237,9 @@
                     <div class="row" style="margin-top:1rem">${x.action.replace('>Schedule<', '>Schedule sessions<').replace('>Renew<', '>Renew package<')}${x.edit}</div>
                 </div>`).join('')}</div>`;
             const toggle = `<div class="row" style="flex-wrap:nowrap">
-                <div class="seg" role="group" aria-label="View" style="display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:#fff">
+                ${isOwner ? `<div class="seg" role="group" aria-label="View" style="display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:#fff">
                     ${['list', 'cards'].map(m => `<button class="btn btn-sm" data-mode="${m}" aria-pressed="${mode === m}" style="border-radius:0;border:0;${mode === m ? 'background:#111827;color:#fff' : 'background:#fff;color:#111827'}"><i class="fas fa-${m === 'list' ? 'list' : 'grip'}"></i>${m === 'list' ? 'List' : 'Cards'}</button>`).join('')}
-                </div>
+                </div>` : ''}
                 <a class="btn btn-ghost" href="book-now.html"><i class="fas fa-plus"></i>Buy a package</a></div>`;
             view.innerHTML = header('Remaining sessions', isOwner ? 'Every package. Use Edit to change the sessions left.' : 'Each package shows how many sessions you still have to schedule.', toggle)
                 + (S.bookings.length ? (mode === 'cards' ? cards() : list())
