@@ -1013,16 +1013,20 @@
         view.innerHTML = header('Availability', 'When players can book. Times are Central. Changes apply to the website immediately.',
                 `<button class="btn btn-ghost" id="av-block"><i class="fas fa-ban"></i>Block time</button><button class="btn btn-primary" id="av-new"><i class="fas fa-plus"></i>Add hours</button>`) + `
             <div class="card" style="margin-bottom:1rem"><h2>Weekly hours</h2>
-                ${D.rules.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Day</th><th>Hours</th><th>Session</th><th>For packages</th><th>Location</th><th class="num">Spots</th><th>Dates</th><th></th></tr></thead>
-                <tbody>${D.rules.map(r => `<tr class="click" data-rule="${r.id}" style="${r.active ? '' : 'opacity:.5'}">
-                    <td><b>${WEEKDAYS[r.weekday]}</b></td>
-                    <td>${r.start_time.slice(0, 5)}–${r.end_time.slice(0, 5)}</td>
+                ${D.rules.length ? `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Hours</th><th>Session</th><th>For packages</th><th>Location</th><th class="num">Spots</th><th>Dates</th><th></th></tr></thead>
+                <tbody>${[1, 2, 3, 4, 5, 6, 0].map(wd => {
+                    // Grouped by day, Monday first; within a day, earliest start first
+                    const rows = D.rules.filter(r => r.weekday === wd).sort((a, b) => a.start_time.localeCompare(b.start_time) || a.name.localeCompare(b.name));
+                    return `<tr><td colspan="7" style="background:#f9fafb;padding:.55rem .75rem;border-top:2px solid var(--line)"><b>${WEEKDAYS[wd]}</b>${rows.length ? '' : ' <span class="small muted">· no hours</span>'}</td></tr>`
+                        + rows.map(r => `<tr class="click" data-rule="${r.id}" style="${r.active ? '' : 'opacity:.5'}">
+                    <td style="white-space:nowrap"><b>${r.start_time.slice(0, 5)}–${r.end_time.slice(0, 5)}</b></td>
                     <td>${esc(r.name)}<div class="small muted">${r.duration_min} min${r.step_min && r.step_min !== r.duration_min ? ` · every ${r.step_min} min` : ''}</div></td>
                     <td class="small">${r.prefixes.map(x => esc(prefixLabel(x))).join(', ')}</td>
                     <td class="small">${esc(r.location || '—')}</td>
                     <td class="num">${r.capacity}</td>
                     <td class="small">${r.valid_from || r.valid_until ? `${r.valid_from ? fmt.date(r.valid_from + 'T12:00:00') : '…'} → ${r.valid_until ? fmt.date(r.valid_until + 'T12:00:00') : '…'}` : 'Always'}</td>
-                    <td>${r.active ? '<span class="pill green">On</span>' : '<span class="pill">Off</span>'}</td></tr>`).join('')}</tbody></table></div>`
+                    <td>${r.active ? '<span class="pill green">On</span>' : '<span class="pill">Off</span>'}</td></tr>`).join('');
+                }).join('')}</tbody></table></div>`
                 : `<div class="empty">No weekly hours yet — nobody can book online until you add some.<br><button class="btn btn-primary btn-sm" id="av-new2" style="margin-top:.75rem"><i class="fas fa-plus"></i>Add your first hours</button></div>`}
             </div>
             <div class="grid g-2">
