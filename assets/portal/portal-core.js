@@ -176,8 +176,83 @@
         go();
     }
 
+
+    // ── Password: offered once after the first email-link login, and from the sidebar ──
+    function passwordDialog(me, firstTime) {
+        const d = drawer(`
+            <div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+                <div><h2>${firstTime ? 'Set a password?' : 'Set or change your password'}</h2>
+                <p class="muted small" style="margin:.25rem 0 0">${firstTime
+                    ? 'Optional. With a password you can log in straight away, without waiting for an email link.'
+                    : 'Log in with this password next time, or keep using email links.'}</p></div>
+                <button class="close" data-close aria-label="Close"><i class="fas fa-xmark"></i></button>
+            </div>
+            <section><form id="pw-form">
+                <div class="field"><label>Email</label><input class="inp" value="${esc(me.email)}" readonly autocomplete="username"></div>
+                <div class="field"><label>New password</label><input class="inp" name="pw" type="password" minlength="8" required autocomplete="new-password" placeholder="At least 8 characters"></div>
+                <div class="field"><label>Repeat password</label><input class="inp" name="pw2" type="password" minlength="8" required autocomplete="new-password"></div>
+                <p class="small" id="pw-err" style="color:#b91c1c;min-height:1.2em;margin:.2rem 0 .6rem"></p>
+                <div class="row">
+                    <button class="btn btn-primary" type="submit"><i class="fas fa-lock"></i>Save password</button>
+                    ${firstTime ? '<button class="btn btn-ghost" type="button" id="pw-later">Not now</button>' : ''}
+                </div>
+            </form></section>`);
+        const done = () => sb.auth.updateUser({ data: { password_prompted: true } }).catch(() => {});
+        d.querySelector('#pw-later')?.addEventListener('click', () => { done(); closeDrawer(); });
+        d.querySelector('#pw-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const f = e.target, err = d.querySelector('#pw-err');
+            if (f.pw.value !== f.pw2.value) { err.textContent = 'The two passwords do not match.'; return; }
+            const btn = f.querySelector('button[type=submit]'); btn.disabled = true; err.textContent = '';
+            const { error } = await sb.auth.updateUser({ password: f.pw.value, data: { password_set: true, password_prompted: true } });
+            btn.disabled = false;
+            if (error) { err.textContent = error.message; return; }
+            closeDrawer(); toast('Password saved — you can use it next time you log in');
+        });
+    }
+    function offerPassword(me) {
+        const md = me.user?.user_metadata || {};
+        if (!md.password_set && !md.password_prompted) setTimeout(() => passwordDialog(me, true), 600);
+    }
+
+    // ── Owner: change a package's sessions (and expiry) ─────────────────────
+    function editPackage(b, { name, hasExpiry, onSaved }) {
+        const unlimited = b.sessions_total === null && b.sessions_remaining === null;
+        const d = drawer(`
+            <div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+                <div><h2>Edit package</h2><p class="muted small" style="margin:.25rem 0 0">${esc(name)} · ${esc(b.player_name || b.email)} · bought ${fmt.date(b.created_at)}</p></div>
+                <button class="close" data-close aria-label="Close"><i class="fas fa-xmark"></i></button>
+            </div>
+            <section><form id="pk-form" class="grid g-2">
+                ${unlimited ? '<p class="small muted" style="grid-column:1/-1">This is an unlimited package; it has no session count.</p>' : `
+                <div class="field"><label>Sessions left</label><input class="inp" name="left" type="number" min="0" step="1" required value="${b.sessions_remaining ?? 0}"></div>
+                <div class="field"><label>Total sessions</label><input class="inp" name="total" type="number" min="0" step="1" required value="${b.sessions_total ?? 0}"></div>`}
+                ${hasExpiry ? `<label class="small" style="grid-column:1/-1;display:flex;gap:.5rem;align-items:center"><input type="checkbox" name="exempt" ${b.expiry_exempt ? 'checked' : ''}> Never expires (ignore the 30/60/90-day limit)</label>` : ''}
+                <p class="small" id="pk-err" style="grid-column:1/-1;color:#b91c1c;min-height:1.2em;margin:0"></p>
+                <div style="grid-column:1/-1" class="row"><button class="btn btn-primary" type="submit"><i class="fas fa-check"></i>Save</button></div>
+            </form></section>`);
+        d.querySelector('#pk-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const f = e.target, err = d.querySelector('#pk-err'), patch = {};
+            if (!unlimited) {
+                const left = parseInt(f.left.value, 10), total = parseInt(f.total.value, 10);
+                if (!(left >= 0) || !(total >= 0)) { err.textContent = 'Use whole numbers, 0 or more.'; return; }
+                if (left > total) { err.textContent = 'Sessions left can\'t be more than the total.'; return; }
+                patch.sessions_remaining = left; patch.sessions_total = total;
+            }
+            if (hasExpiry) patch.expiry_exempt = f.exempt.checked;
+            if (!Object.keys(patch).length) { closeDrawer(); return; }
+            const { error } = await sb.from('bookings').update(patch).eq('id', b.id);
+            if (error) { err.textContent = error.message; return; }
+            Object.assign(b, patch);
+            closeDrawer(); toast('Package updated');
+            onSaved && onSaved(b);
+        });
+    }
+
     window.BCN = {
         sb, calFn, flattenSessions, SESSION_SELECT, programOfPrefixes, TZ, esc, fmt, parseMoney, dayKey, tzHours, toast, drawer, closeDrawer, loader, stars,
         statusPill, downloadCSV, router, requireAuth, getProfile, signOut, programOfKey, PROGRAM_LABEL,
+        passwordDialog, offerPassword, editPackage,
     };
 })();

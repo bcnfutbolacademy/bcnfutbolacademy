@@ -8,6 +8,8 @@
     if (!me) return;
     document.getElementById('shell').style.visibility = 'visible';
     document.getElementById('me-email').textContent = me.email;
+    window.__me = me;
+    BCN.offerPassword(me);
 
     const PROGRAMS = ['individual', 'group', 'winter', 'summer', 'preseason', 'other'];
     const PROGRAM_NAME = { individual: 'Individual', group: 'Group', winter: 'Winter Training', summer: 'Summer Development', preseason: 'Preseason Lab', other: 'Other' };
@@ -355,12 +357,18 @@
             ${c?.age || c?.level ? `<section><h3>Player profile</h3><dl class="kv">${c.age ? `<dt>Age</dt><dd>${c.age}</dd>` : ''}${c.level ? `<dt>Level</dt><dd style="text-transform:capitalize">${esc(c.level)}</dd>` : ''}</dl></section>` : ''}
             ${c?.purchases.length ? `<section><h3>Purchases</h3>${c.purchases.map(b => `<div class="list-item">${progDot(progOf(b.package_key))}
                 <div style="flex:1"><b>${esc(pkgName(b.package_key))}</b><div class="small muted">${fmt.date(b.created_at)} · ${b.sessions_remaining ?? '∞'} of ${b.sessions_total ?? '∞'} left</div></div>
-                <b>${esc(b.price_paid || '')}</b></div>`).join('')}</section>` : ''}
+                <b>${esc(b.price_paid || '')}</b>
+                <button class="btn btn-ghost btn-sm" data-pk="${esc(b.id)}" title="Edit sessions" style="margin-left:.4rem"><i class="fas fa-pen"></i></button></div>`).join('')}</section>` : ''}
             ${notes.length ? `<section><h3>Session history</h3>${notes.slice(0, 10).map(n => `<div style="margin-bottom:.8rem">
                 <div class="small"><b>${n.session_start ? fmt.day(n.session_start) : ''}</b> ${stars(n.rating)}</div>
                 ${n.coach_feedback ? `<div class="feedback-box small" style="margin-top:.3rem">${esc(n.coach_feedback)}</div>` : ''}
                 ${n.player_comment ? `<div class="comment-box small" style="margin-top:.3rem"><b>Player:</b> ${esc(n.player_comment)}</div>` : ''}</div>`).join('')}</section>` : ''}
         `);
+        d.querySelectorAll('[data-pk]').forEach(btn => btn.addEventListener('click', () => {
+            const b = D.bookings.find(x => String(x.id) === btn.dataset.pk);
+            const t = D.types.find(x => x.key === b?.package_key);
+            if (b) BCN.editPackage(b, { name: pkgName(b.package_key), hasExpiry: !!t?.valid_days, onSaved: () => openContact(email) });
+        }));
         d.querySelector('#ct-form').addEventListener('submit', async (e) => {
             e.preventDefault();
             const f = Object.fromEntries(new FormData(e.target));

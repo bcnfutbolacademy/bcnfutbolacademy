@@ -5,12 +5,17 @@
 
     const me = await BCN.requireAuth(null);
     if (!me) return;
-    if (me.role === 'owner') {
-        // Owners can still look at the player view, but offer a way back
-        document.querySelector('.p-nav').insertAdjacentHTML('beforeend',
-            '<a href="owner.html"><i class="fas fa-gauge"></i>Owner dashboard</a>');
+    const isOwner = me.role === 'owner';
+    window.__me = me;
+    if (isOwner) {
+        // Owners can still look at the player view (all players), with a way back
+        document.getElementById('side-extra').innerHTML =
+            '<a href="owner.html" style="color:#fff;display:block;margin-top:.6rem;font-weight:600;text-decoration:none"><i class="fas fa-gauge" style="margin-right:.4rem;color:var(--bcn-green)"></i>Owner dashboard</a>';
+        document.querySelector('.p-mobilebar').insertAdjacentHTML('afterbegin',
+            '<a href="owner.html" style="color:#fff;font-weight:600;font-size:.8rem;margin-right:.6rem;text-decoration:none">Owner dashboard</a>');
     }
     document.getElementById('me-email').textContent = me.email;
+    BCN.offerPassword(me);
 
     // ── State ───────────────────────────────────────────────────────────────
     const S = { bookings: null, sessions: null, notes: null, types: {}, calError: null };
@@ -45,6 +50,8 @@
     const noteFor = (uid) => S.notes.find(n => n.cal_booking_uid === uid || n.cal_booking_uid === `${uid}::${me.email}`);
     const pkgName = (key) => S.types[key]?.name || key || 'Package';
     const playerName = () => S.bookings.find(b => b.player_name)?.player_name || me.full_name || me.email.split('@')[0];
+    // Greeting: the owner sees everyone's bookings here, so greet them by their own name
+    const greetName = () => isOwner ? ((me.full_name || '').split(' ')[0] || 'Coach') : playerName().split(' ')[0];
     const now = () => new Date();
     const isCancelled = (s) => /cancel|reject/i.test(s.status || '');
     const upcoming = () => S.sessions.filter(s => new Date(s.end) >= now() && !isCancelled(s));
@@ -162,7 +169,7 @@
             await loadAll();
             const up = upcoming(), pa = past();
             const cancelled = S.sessions.filter(isCancelled);
-            view.innerHTML = header(`Hi, ${esc(playerName().split(' ')[0])} 👋`, 'Your bookings at BCN Fútbol Academy',
+            view.innerHTML = header(`Hi, ${esc(greetName())} 👋`, 'Your bookings at BCN Fútbol Academy',
                     `<a class="btn btn-primary" href="#remaining"><i class="fas fa-calendar-plus"></i>Schedule sessions</a>`)
                 + calWarning() + summaryKpis() + `
                 <div class="grid g-2">
@@ -182,39 +189,69 @@
             current = views.remaining;
             view.innerHTML = loader();
             await loadAll();
-            const cards = S.bookings.map(b => {
-                const total = b.sessions_total;
-                const left = b.sessions_remaining;
+            let mode = 'list';
+            try { mode = localStorage.getItem('bcn.remainingView') || 'list'; } catch (e) {}
+            const info = S.bookings.map(b => {
+                const total = b.sessions_total, left = b.sessions_remaining;
                 const unlimited = left === null || total === null;
                 const used = unlimited ? null : Math.max(0, total - left);
                 const pct = unlimited ? 100 : total ? Math.round((left / total) * 100) : 0;
-                // Individual packages can be booked for valid_days after purchase (older packages are exempt)
+                // Individual packages can be used for valid_days after purchase (older packages are exempt)
                 const days = S.types[b.package_key]?.valid_days;
-                const bookBy = days && !b.expiry_exempt ? new Date(new Date(b.created_at).getTime() + days * 864e5) : null;
-                const expired = bookBy && bookBy < new Date() && !unlimited && left > 0;
+                const useBy = days && !b.expiry_exempt ? new Date(new Date(b.created_at).getTime() + days * 864e5) : null;
+                const expired = !!(useBy && useBy < new Date() && !unlimited && left > 0);
                 const canBook = (unlimited || left > 0) && b.stripe_session_id && !expired;
                 const href = `booking-success.html?package=${encodeURIComponent(b.package_key)}&session_id=${encodeURIComponent(b.stripe_session_id || '')}`;
-                return `<div class="card">
-                    <div class="row" style="justify-content:space-between">
-                        <div><div style="font-weight:800;font-size:1.05rem">${esc(pkgName(b.package_key))}</div>
-                        <div class="small muted">Purchased ${fmt.date(b.created_at)}${b.player_name ? ' · ' + esc(b.player_name) : ''}</div>
-                        ${bookBy && left > 0 ? `<div class="small muted">${expired ? 'Expired' : 'Use by'} ${fmt.date(bookBy.toISOString())}</div>` : ''}</div>
-                        ${unlimited ? '<span class="pill green">Unlimited</span>' : expired ? '<span class="pill">Expired</span>' : left > 0 ? '<span class="pill green">Active</span>' : '<span class="pill">Completed</span>'}
+                const status = unlimited ? '<span class="pill green">Unlimited</span>' : expired ? '<span class="pill">Expired</span>'
+                    : left > 0 ? '<span class="pill green">Active</span>' : '<span class="pill">Completed</span>';
+                const action = canBook
+                    ? `<a class="btn btn-primary btn-sm" href="${href}"><i class="fas fa-calendar-plus"></i>Schedule</a>`
+                    : `<a class="btn btn-ghost btn-sm" href="book-now.html"><i class="fas fa-rotate-right"></i>Renew</a>`;
+                const edit = isOwner ? `<button class="btn btn-ghost btn-sm" data-edit="${esc(b.id)}" title="Edit sessions"><i class="fas fa-pen"></i>Edit</button>` : '';
+                return { b, total, left, unlimited, used, pct, days, useBy, expired, status, action, edit };
+            });
+            const list = () => `<div class="card"><div class="tbl-wrap"><table class="tbl">
+                <thead><tr><th>Package</th><th>Player</th>${isOwner ? '<th>Email</th>' : ''}<th>Purchased</th><th class="num">Left</th><th>Use by</th><th>Status</th><th></th></tr></thead>
+                <tbody>${info.map(x => `<tr>
+                    <td><b>${esc(pkgName(x.b.package_key))}</b></td>
+                    <td>${esc(x.b.player_name || '—')}</td>
+                    ${isOwner ? `<td class="small">${esc(x.b.email || '')}</td>` : ''}
+                    <td style="white-space:nowrap">${fmt.date(x.b.created_at)}</td>
+                    <td class="num" style="white-space:nowrap"><b>${x.unlimited ? '∞' : x.left}</b>${x.unlimited ? '' : `<span class="muted small"> / ${x.total}</span>`}</td>
+                    <td class="small" style="white-space:nowrap">${x.useBy && x.left > 0 ? fmt.date(x.useBy.toISOString()) : '—'}</td>
+                    <td>${x.status}</td>
+                    <td><div class="row" style="justify-content:flex-end;flex-wrap:nowrap">${x.edit}${x.action}</div></td>
+                </tr>`).join('')}</tbody></table></div></div>`;
+            const cards = () => `<div class="grid g-3">${info.map(x => `<div class="card">
+                    <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap">
+                        <div><div style="font-weight:800;font-size:1.05rem">${esc(pkgName(x.b.package_key))}</div>
+                        <div class="small muted">Purchased ${fmt.date(x.b.created_at)}${x.b.player_name ? ' · ' + esc(x.b.player_name) : ''}</div>
+                        ${x.useBy && x.left > 0 ? `<div class="small muted">${x.expired ? 'Expired' : 'Use by'} ${fmt.date(x.useBy.toISOString())}</div>` : ''}</div>
+                        ${x.status}
                     </div>
                     <div style="display:flex;align-items:baseline;gap:.4rem;margin:1rem 0 .5rem">
-                        <span style="font-size:2.2rem;font-weight:800;letter-spacing:-.04em">${unlimited ? '∞' : left}</span>
-                        <span class="muted small">${unlimited ? 'sessions' : `of ${total} sessions left · ${used} used`}</span>
+                        <span style="font-size:2.2rem;font-weight:800;letter-spacing:-.04em">${x.unlimited ? '∞' : x.left}</span>
+                        <span class="muted small">${x.unlimited ? 'sessions' : `of ${x.total} sessions left · ${x.used} used`}</span>
                     </div>
-                    <div class="hbar"><i style="width:${pct}%"></i></div>
-                    <div style="margin-top:1rem">${canBook
-                        ? `<a class="btn btn-primary btn-sm" href="${href}"><i class="fas fa-calendar-plus"></i>Schedule sessions</a>`
-                        : `<a class="btn btn-ghost btn-sm" href="book-now.html"><i class="fas fa-rotate-right"></i>Renew package</a>`}</div>
-                </div>`;
-            }).join('');
-            view.innerHTML = header('Remaining sessions', 'Each package shows how many sessions you still have to schedule.',
-                    `<a class="btn btn-ghost" href="book-now.html"><i class="fas fa-plus"></i>Buy a package</a>`)
-                + (S.bookings.length ? `<div class="grid g-3">${cards}</div>`
+                    <div class="hbar"><i style="width:${x.pct}%"></i></div>
+                    <div class="row" style="margin-top:1rem">${x.action.replace('>Schedule<', '>Schedule sessions<').replace('>Renew<', '>Renew package<')}${x.edit}</div>
+                </div>`).join('')}</div>`;
+            const toggle = `<div class="row" style="flex-wrap:nowrap">
+                <div class="seg" role="group" aria-label="View" style="display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:#fff">
+                    ${['list', 'cards'].map(m => `<button class="btn btn-sm" data-mode="${m}" aria-pressed="${mode === m}" style="border-radius:0;border:0;${mode === m ? 'background:#111827;color:#fff' : 'background:#fff;color:#111827'}"><i class="fas fa-${m === 'list' ? 'list' : 'grip'}"></i>${m === 'list' ? 'List' : 'Cards'}</button>`).join('')}
+                </div>
+                <a class="btn btn-ghost" href="book-now.html"><i class="fas fa-plus"></i>Buy a package</a></div>`;
+            view.innerHTML = header('Remaining sessions', isOwner ? 'Every package. Use Edit to change the sessions left.' : 'Each package shows how many sessions you still have to schedule.', toggle)
+                + (S.bookings.length ? (mode === 'cards' ? cards() : list())
                     : `<div class="card empty">We couldn't find any packages for <b>${esc(me.email)}</b>.<br>If you paid with a different email, log in with that one or <a class="text-primary" href="contact.html">contact us</a>.</div>`);
+            view.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => {
+                try { localStorage.setItem('bcn.remainingView', btn.dataset.mode); } catch (e) {}
+                views.remaining();
+            }));
+            view.querySelectorAll('[data-edit]').forEach(btn => btn.addEventListener('click', () => {
+                const b = S.bookings.find(x => String(x.id) === btn.dataset.edit);
+                if (b) BCN.editPackage(b, { name: pkgName(b.package_key), hasExpiry: !!S.types[b.package_key]?.valid_days, onSaved: () => views.remaining() });
+            }));
         },
 
         async feedback() {
@@ -273,8 +310,9 @@
             view.innerHTML = loader();
             await loadAll();
             const total = S.bookings.reduce((a, b) => a + parseMoney(b.price_paid), 0);
+            // The running total is only for the owner's view (all players)
             view.innerHTML = header('Payments', 'Your package purchases. Receipts are emailed by Stripe at checkout.',
-                    `<div class="kpi" style="padding:.7rem 1.1rem"><div class="lbl">Total paid</div><div class="val" style="font-size:1.35rem;margin:0">${fmt.money2(total)}</div></div>`)
+                    isOwner ? `<div class="kpi" style="padding:.7rem 1.1rem"><div class="lbl">Total paid</div><div class="val" style="font-size:1.35rem;margin:0">${fmt.money2(total)}</div></div>` : '')
                 + `<div class="card">${S.bookings.length ? `<div class="tbl-wrap"><table class="tbl">
                     <thead><tr><th>Date</th><th>Package</th><th>Player</th><th class="num">Sessions</th><th class="num">Amount</th><th></th></tr></thead>
                     <tbody>${S.bookings.map(b => `<tr>
