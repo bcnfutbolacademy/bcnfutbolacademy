@@ -10,7 +10,7 @@
     if (isOwner) {
         // Owners can still look at the player view (all players), with a way back
         document.getElementById('side-extra').innerHTML =
-            '<a href="owner.html" style="color:#fff;display:block;margin-top:.6rem;font-weight:600;text-decoration:none"><i class="fas fa-gauge" style="margin-right:.4rem;color:var(--bcn-green)"></i>Owner dashboard</a>';
+            '<a href="owner.html" style="display:block;color:#fff;font-weight:600;text-decoration:none;margin-top:.35rem"><i class="fas fa-gauge" style="margin-right:.4rem"></i>Owner dashboard</a>';
         document.querySelector('.p-mobilebar').insertAdjacentHTML('afterbegin',
             '<a href="owner.html" style="color:#fff;font-weight:600;font-size:.8rem;margin-right:.6rem;text-decoration:none">Owner dashboard</a>');
     }
@@ -169,7 +169,7 @@
             await loadAll();
             const up = upcoming(), pa = past();
             const cancelled = S.sessions.filter(isCancelled);
-            view.innerHTML = header(`Hi, ${esc(greetName())} 👋`, 'Your bookings at BCN Fútbol Academy',
+            view.innerHTML = header(`Hi, ${esc(greetName())}`, 'Your bookings at BCN Fútbol Academy',
                     `<a class="btn btn-primary" href="#remaining"><i class="fas fa-calendar-plus"></i>Schedule sessions</a>`)
                 + calWarning() + summaryKpis() + `
                 <div class="grid g-2">

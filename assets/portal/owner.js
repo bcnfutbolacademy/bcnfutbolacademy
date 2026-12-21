@@ -181,7 +181,7 @@
                     <i class="fas fa-pen-to-square text-primary"></i>
                     <div style="flex:1;min-width:0"><b>${esc(x.a.name || x.a.email)}</b><div class="small muted">${fmt.day(x.s.start)} · ${fmt.time(x.s.start)} · ${esc(PROGRAM_NAME[x.s.program] || '')}</div></div>
                     <span class="small text-primary" style="font-weight:600">Write →</span></div>`).join('')
-                : '<div class="empty">All caught up 🎉</div>';
+                : '<div class="empty">All caught up</div>';
             const byUid = Object.fromEntries(all.map(s => [s.uid, s]));
             view.querySelectorAll('[data-sess]').forEach(el => el.addEventListener('click', () => openSession([byUid[el.dataset.sess]])));
         } catch (e) {

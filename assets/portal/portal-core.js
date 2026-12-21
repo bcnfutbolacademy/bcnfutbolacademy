@@ -210,6 +210,39 @@
             closeDrawer(); toast('Password saved — you can use it next time you log in');
         });
     }
+    // ── Settings: account email + password ──────────────────────────────────
+    function settingsDialog(me) {
+        const md = me.user?.user_metadata || {};
+        const d = drawer(`
+            <div class="row" style="justify-content:space-between;flex-wrap:nowrap">
+                <div><h2>Settings</h2><p class="muted small" style="margin:.25rem 0 0">Your account at BCN Fútbol Academy.</p></div>
+                <button class="close" data-close aria-label="Close"><i class="fas fa-xmark"></i></button>
+            </div>
+            <section><h3>Account</h3>
+                <div class="field"><label>Email</label><input class="inp" value="${esc(me.email)}" readonly autocomplete="username"></div>
+                ${me.role === 'owner' ? '' : '<p class="small muted" style="margin:.3rem 0 0">This is the email your packages and bookings are linked to. To use a different one, <a class="text-primary" href="contact.html">contact the academy</a>.</p>'}
+            </section>
+            <section><h3>Password</h3>
+                <p class="small muted" style="margin:-.2rem 0 .6rem">${md.password_set ? 'Change the password you use to log in.' : 'Set a password to log in without waiting for an email link. Email links keep working too.'}</p>
+                <form id="st-pw">
+                    <div class="field"><label>New password</label><input class="inp" name="pw" type="password" minlength="8" required autocomplete="new-password" placeholder="At least 8 characters"></div>
+                    <div class="field"><label>Repeat password</label><input class="inp" name="pw2" type="password" minlength="8" required autocomplete="new-password"></div>
+                    <p class="small" id="st-err" style="color:#b91c1c;min-height:1.2em;margin:.2rem 0 .6rem"></p>
+                    <button class="btn btn-primary" type="submit"><i class="fas fa-lock"></i>${md.password_set ? 'Change password' : 'Set password'}</button>
+                </form>
+            </section>`);
+        d.querySelector('#st-pw').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const f = e.target, err = d.querySelector('#st-err');
+            if (f.pw.value !== f.pw2.value) { err.textContent = 'The two passwords do not match.'; return; }
+            const btn = f.querySelector('button[type=submit]'); btn.disabled = true; err.textContent = '';
+            const { data, error } = await sb.auth.updateUser({ password: f.pw.value, data: { password_set: true, password_prompted: true } });
+            btn.disabled = false;
+            if (error) { err.textContent = error.message; return; }
+            if (data?.user && me.user) me.user.user_metadata = data.user.user_metadata;
+            closeDrawer(); toast('Password saved');
+        });
+    }
     function offerPassword(me) {
         const md = me.user?.user_metadata || {};
         if (!md.password_set && !md.password_prompted) setTimeout(() => passwordDialog(me, true), 600);
@@ -253,6 +286,6 @@
     window.BCN = {
         sb, calFn, flattenSessions, SESSION_SELECT, programOfPrefixes, TZ, esc, fmt, parseMoney, dayKey, tzHours, toast, drawer, closeDrawer, loader, stars,
         statusPill, downloadCSV, router, requireAuth, getProfile, signOut, programOfKey, PROGRAM_LABEL,
-        passwordDialog, offerPassword, editPackage,
+        passwordDialog, settingsDialog, offerPassword, editPackage,
     };
 })();
