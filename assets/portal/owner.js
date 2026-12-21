@@ -407,7 +407,7 @@
         const first = days[0], last = days[days.length - 1];
         const rangeLabel = `${fmt.date(first + 'T12:00:00').replace(/, \d{4}$/, '')} – ${fmt.date(last + 'T12:00:00')}`;
 
-        view.innerHTML = header('Schedule', 'Your booking calendar · times in Central Time · shaded = open for booking',
+        view.innerHTML = header('Schedule', 'Your booking calendar · times in Central Time · grey = working hours',
                 `<div class="seg" id="sch-mode"><button data-m="list" class="${sch.mode === 'list' ? 'on' : ''}"><i class="fas fa-list"></i> List</button><button data-m="grid" class="${sch.mode === 'grid' ? 'on' : ''}"><i class="fas fa-table-cells"></i> Grid</button></div>`) + `
             <div class="card" style="margin-bottom:1rem;padding:.8rem 1rem">
                 <div class="row" style="justify-content:space-between">
@@ -521,8 +521,8 @@
                 </div>`).join('')}
             </div></div>
             <div class="row small muted" style="margin-top:.75rem">${PROGRAMS.filter(p => p !== 'other').map(p => `<span class="row" style="gap:.35rem">${progDot(p)}${PROGRAM_NAME[p]}</span>`).join('')}
-                <span class="row" style="gap:.35rem"><span class="dot" style="background:#e8f5df;border:1px dashed #449b18"></span>Open availability</span>
-                <span class="row" style="gap:.35rem"><span class="dot" style="background:#e5e7eb"></span>Blocked</span></div>`;
+                <span class="row" style="gap:.35rem"><span class="dot" style="background:#f3f4f6;border:1px dashed #9ca3af"></span>Working hours</span>
+                <span class="row" style="gap:.35rem"><span class="dot" style="background:repeating-linear-gradient(135deg,#e5e7eb,#e5e7eb 2px,#9ca3af 2px,#9ca3af 4px)"></span>Blocked</span></div>`;
         }
         body.querySelectorAll('[data-block]').forEach(el => el.addEventListener('click', () => openSession(blockList[+el.dataset.block].items)));
         body.querySelectorAll('[data-blockid]').forEach(el => el.addEventListener('click', () => editBlock(D.blocks.find(x => x.id === el.dataset.blockid))));
